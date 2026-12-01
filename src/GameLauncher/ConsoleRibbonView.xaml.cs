@@ -233,7 +233,7 @@ public partial class ConsoleRibbonView : UserControl
         if (state.LibraryTileFocused)
             state.ShowLibraryCommand.Execute(null);
         else if (state.HeroGame is { } game)
-            state.Play(game); // a game that is already running is told so, not launched again
+            state.PlayOrCloseCommand.Execute(game); // Play; or, for a game that is playing, Close game (then Force close)
     }
 
     private void HeroUninstall_Click(object sender, RoutedEventArgs e)

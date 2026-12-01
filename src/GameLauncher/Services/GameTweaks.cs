@@ -7,7 +7,7 @@ using Microsoft.Win32;
 namespace GameLauncher.Services;
 
 /// <summary>How much a tweak can matter: nothing here is risky, and each is undone when the game ends. "Safe" changes a setting of the signed-in user only; "Needs permission"
-/// stops a Windows background service for the length of the game and starts it again (Windows asks for permission once per game).</summary>
+/// stops a Windows background service for the length of the game and starts it again (only when the launcher runs as administrator: it no longer asks at every game).</summary>
 public enum TweakKind
 {
     /// <summary>A setting of the signed-in user's own (HKCU): no permission needed.</summary>
@@ -35,7 +35,7 @@ public sealed record GameTweak(string Id, string Name, string Description, Tweak
     };
 
     /// <summary>One line on what asking for it involves.</summary>
-    public string Requirement => (NeedsPermission ? "Windows asks permission once per game" : "No permission needed") + (Advanced ? " - advanced, small effect" : "");
+    public string Requirement => (NeedsPermission ? "Only when Axis runs as administrator" : "No permission needed") + (Advanced ? " - advanced, small effect" : "");
 }
 
 /// <summary>A registry value a user-setting tweak writes (always under HKCU) and what it writes there.</summary>
@@ -50,9 +50,15 @@ public static class GameTweakCatalog
     public const string MemoryTrimId = "memory-trim";
     public const string PowerPlanId = "power-plan";
 
+    public const string KeepAwakeId = "keep-awake";
+
     public static readonly GameTweak FreeMemory = new(MemoryTrimId, "Free up memory before launching a game",
-        "Asks Windows to trim the memory other apps are holding but not using, just before the game starts. It runs every time a game starts, however much memory is free, and it never closes anything.",
-        TweakKind.Launcher, "Runs once as the game starts. Windows hands the pages back when an app needs them.");
+        "Asks Windows to trim the memory other apps are holding but not using, just before the game starts, and never closes anything. Windows already hands memory over when a game needs it, so the effect is small, and the apps that were trimmed read their pages back from the disk when you switch to them.",
+        TweakKind.Launcher, "Runs once as the game starts. Windows hands the pages back when an app needs them.", Advanced: true);
+
+    public static readonly GameTweak KeepAwake = new(KeepAwakeId, "Keep the screen and PC awake while playing",
+        "Stops Windows turning the screen off or going to sleep during a game. A controller does not count as keyboard or mouse activity, so a game played with a pad can be cut off by the screen sleeping.",
+        TweakKind.Launcher, "Asks Windows to stay awake while the game runs. Windows may sleep again the moment it ends, or if this app is closed.");
 
     public static readonly GameTweak PowerPlan = new(PowerPlanId, "High performance power plan while playing",
         "Switches Windows to a high performance power plan while the game runs and back to your own plan when it ends (or if this app is closed or restarted). On a laptop on battery it is left alone unless you say otherwise in Focus play options.",
@@ -74,8 +80,16 @@ public static class GameTweakCatalog
         "Windows 11's own setting: windowed and borderless DirectX 10/11 games are presented the efficient way (as full screen is), which can lower latency and smooth frame pacing.", TweakKind.UserSetting,
         "Turns on Settings > Graphics > Optimizations for windowed games for the session and puts it back. Other options in that setting are kept.");
 
+    public static readonly GameTweak StickyKeysOff = new("sticky-keys", "Block the Sticky Keys pop-up",
+        "Pressing Shift five times - easy to do in a game - opens a Windows dialog that minimizes the game. This turns that shortcut off while you play, and the Filter Keys and Toggle Keys shortcuts with it.",
+        TweakKind.UserSetting, "Changes your Accessibility shortcut settings and puts them back.");
+
+    public static readonly GameTweak MouseAccelOff = new("mouse-accel", "Turn off mouse acceleration",
+        "Windows' 'Enhance pointer precision' speeds the pointer up the faster you move the mouse, which makes aiming inconsistent in shooters. This turns it off while you play.",
+        TweakKind.UserSetting, "Changes your mouse settings and puts them back.");
+
     public static readonly GameTweak GpuHigh = new("gpu-high", "Use the fastest graphics card",
-        "Tells Windows to run this game on the high-performance graphics card (a laptop's discrete GPU), where there are two.", TweakKind.UserSetting,
+        "Tells Windows to run this game on the high-performance graphics card (a laptop's discrete GPU). Only does anything on a PC with two graphics cards, so it is not shown on one with a single card.", TweakKind.UserSetting,
         "Sets the game's Windows graphics preference for the session and removes it after.");
 
     public static readonly GameTweak StopSearch = new("svc-search", "Pause Windows Search indexing",
@@ -88,16 +102,9 @@ public static class GameTweakCatalog
         "Stops Delivery Optimization (Windows and Store downloads, and sharing them with other PCs) while you play, so they do not compete with the game for the network.", TweakKind.Service,
         "Stops the service for the session and starts it again after. Windows Update itself is left alone: pause it in Windows Settings if you want it quiet.");
 
-    public static readonly GameTweak StopTelemetry = new("svc-telemetry", "Pause diagnostics and telemetry",
-        "Stops the Connected User Experiences and Telemetry service (DiagTrack) while you play. Its effect on a game is small; most people can leave it.", TweakKind.Service,
-        "Stops the service for the session and starts it again after.", Advanced: true);
-
-    public static readonly GameTweak StopSpooler = new("svc-spooler", "Pause the print spooler",
-        "Stops the print spooler while you play. An idle spooler costs almost nothing, so this is for tidiness more than speed.", TweakKind.Service,
-        "Stops the service for the session and starts it again after (printing works again at once).", Advanced: true);
-
-    // Windows Error Reporting is not offered: it is how a crash gets diagnosed, and the research found no gaming benefit worth that.
-    public static IReadOnlyList<GameTweak> All { get; } = [FreeMemory, PowerPlan, GameMode, CaptureOff, QuietToasts, WindowedOptimizations, GpuHigh, StopSearch, StopUpdates, StopTelemetry, StopSpooler];
+    // Not offered, on purpose: pausing diagnostics/telemetry and the print spooler (an audit found no measurable effect on a game, and they need administrator rights),
+    // and Windows Error Reporting (it is how a crash gets diagnosed).
+    public static IReadOnlyList<GameTweak> All { get; } = [FreeMemory, PowerPlan, KeepAwake, GameMode, CaptureOff, QuietToasts, StickyKeysOff, MouseAccelOff, WindowedOptimizations, GpuHigh, StopSearch, StopUpdates];
 
     public static GameTweak? ById(string id) => All.FirstOrDefault(t => t.Id == id);
 
@@ -111,16 +118,33 @@ public static class GameTweakCatalog
             new(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0),
         ],
         "quiet-toasts" => [new(@"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings", "NOC_GLOBAL_SETTING_TOASTS_ENABLED", 0)],
+
+        // Strings, as Windows keeps them (Control Panel values are text). 0/0/0 is "Enhance pointer precision" off.
+        "mouse-accel" =>
+        [
+            new(@"Control Panel\Mouse", "MouseSpeed", "0", RegistryValueKind.String),
+            new(@"Control Panel\Mouse", "MouseThreshold1", "0", RegistryValueKind.String),
+            new(@"Control Panel\Mouse", "MouseThreshold2", "0", RegistryValueKind.String),
+        ],
         _ => [],
     };
+
+    /// <summary>The three Accessibility shortcut settings (key, the flag text Windows ships with, the flag bit of "turn on by the shortcut"). Sticky Keys, Filter Keys and
+    /// Toggle Keys each keep a number of flags in text; clearing the 0x4 bit (the hotkey) turns off just the shortcut and keeps every other choice the person made.</summary>
+    internal static readonly (string Key, string Default)[] AccessibilityShortcuts =
+    [
+        (@"Control Panel\Accessibility\StickyKeys", "510"),
+        (@"Control Panel\Accessibility\Keyboard Response", "126"),
+        (@"Control Panel\Accessibility\ToggleKeys", "62"),
+    ];
+
+    internal const int HotkeyFlag = 0x4;
 
     /// <summary>The Windows services behind each service tweak (names, not display names). Only these can ever be stopped.</summary>
     public static IReadOnlyList<string> ServicesFor(string id) => id switch
     {
         "svc-search" => ["WSearch"],
         "svc-updates" => ["DoSvc"],
-        "svc-telemetry" => ["DiagTrack"],
-        "svc-spooler" => ["Spooler"],
         _ => [],
     };
 }
@@ -181,7 +205,7 @@ public sealed class CurrentUserRegistry : IUserRegistry
 
 /// <summary>Applies the user-setting tweaks for a game and puts everything back. The original of each value is written to the settings file BEFORE it is changed, so a
 /// crash or a power cut cannot leave a setting changed: the next start restores it. A value the person changed in the meantime is never overwritten.</summary>
-public sealed class GameTweakEngine(IUserRegistry registry, AppSettings settings, Action save)
+public sealed class GameTweakEngine(IUserRegistry registry, AppSettings settings, Action save, Action<IReadOnlyCollection<string>>? refreshLive = null)
 {
     private const string Missing = "<missing>";
     private const string GpuKey = @"Software\Microsoft\DirectX\UserGpuPreferences";
@@ -240,6 +264,10 @@ public sealed class GameTweakEngine(IUserRegistry registry, AppSettings settings
                 applied.Add(id);
             }
 
+            // Some settings are only read by Windows when it starts or when it is told: tell it now, so they are in force for the game and not at the next sign-in.
+            if (applied.Count > 0)
+                refreshLive?.Invoke(applied);
+
             return applied;
         }
     }
@@ -265,7 +293,27 @@ public sealed class GameTweakEngine(IUserRegistry registry, AppSettings settings
                 : [];
         }
 
-        return GameTweakCatalog.ChangesFor(id).Select(c => (c.Key, c.Name, "dword:" + Convert.ToInt32(c.On))).ToList();
+        if (id == GameTweakCatalog.StickyKeysOff.Id)
+        {
+            // Each shortcut keeps its flags in one text value. Only the "turned on by the shortcut" bit is cleared; every other choice the person made is kept. Where the
+            // bit is already clear there is nothing to change (and so nothing to put back).
+            var result = new List<(string Key, string Name, string Encoded)>();
+            foreach (var (key, defaultFlags) in GameTweakCatalog.AccessibilityShortcuts)
+            {
+                var current = registry.Read(key, "Flags");
+                var flags = current is not null && current.StartsWith("string:", StringComparison.Ordinal) && int.TryParse(current[7..], out var parsed)
+                    ? parsed
+                    : int.Parse(defaultFlags);
+                var without = flags & ~GameTweakCatalog.HotkeyFlag;
+                if (without != flags)
+                    result.Add((key, "Flags", "string:" + without));
+            }
+
+            return result;
+        }
+
+        return GameTweakCatalog.ChangesFor(id)
+            .Select(c => (c.Key, c.Name, c.Kind == RegistryValueKind.String ? "string:" + c.On : "dword:" + Convert.ToInt32(c.On))).ToList();
     }
 
     /// <summary>Puts every changed value back (or removes the ones that did not exist), except values the person has changed since. Safe to call when nothing was applied
@@ -277,6 +325,7 @@ public sealed class GameTweakEngine(IUserRegistry registry, AppSettings settings
             if (settings.GameTweakUndo.Count == 0)
                 return;
 
+            var touched = settings.GameTweakUndo.Keys.Select(s => s.Split('|', 2)[0]).Distinct().ToList();
             foreach (var (slot, original) in settings.GameTweakUndo.ToList())
             {
                 var parts = slot.Split('|', 3);
@@ -320,6 +369,7 @@ public sealed class GameTweakEngine(IUserRegistry registry, AppSettings settings
             }
 
             save();
+            refreshLive?.Invoke(touched); // and Windows is told again, so what was put back is in force now too
         }
     }
 }

@@ -350,18 +350,20 @@ public partial class MainWindow
             var scale = monitor is { } size ? ControllerScale.For(size.Width, size.Height) : 1.0;
             RootGrid.LayoutTransform = new ScaleTransform(scale, scale);
             WindowState = WindowState.Normal;
-            if (monitor is { } m)
+
+            // Not full screen: the mode fills the screen's usable area - everything above the taskbar - and keeps the window's own buttons, so the taskbar stays in
+            // reach and the launcher can always be minimized, maximized or closed with the mouse. (The text and pictures are still scaled for a pad-and-couch distance.)
+            if (WindowWorkArea.Of(this) is { } area)
             {
                 MinWidth = 0;
                 MinHeight = 0;
-                Left = m.Left;
-                Top = m.Top;
-                Width = m.Width;
-                Height = m.Height;
+                Left = area.Left;
+                Top = area.Top;
+                Width = area.Width;
+                Height = area.Height;
             }
 
-            // Not Topmost: the mode is full screen, but it is an ordinary window, so Alt+Tab, the Windows key and other apps work; a window that covers the whole screen
-            // while it is in front hides the taskbar by itself.
+            // Not Topmost: an ordinary window, so Alt+Tab, the Windows key and other apps work.
             Activate();
             Shell.ClearFeedback();
             Dispatcher.BeginInvoke(() => RibbonView.FocusFocusedTile(), DispatcherPriority.Loaded);

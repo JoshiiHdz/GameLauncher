@@ -73,7 +73,7 @@ public sealed class ControllerWindowTests(WpfStaFixture sta)
     });
 
     [Fact]
-    public void TheMode_GoesFullScreen_Scales_AndHidesTheCaption_ThenPutsEverythingBack() => sta.RunAsync(async () =>
+    public void TheMode_FillsTheUsableArea_Scales_KeepsTheCaption_ThenPutsEverythingBack() => sta.RunAsync(async () =>
     {
         GameLauncher.Behaviors.Motion.AnimationsEnabled = () => false;
         ThemeManager.Apply(ThemeId.ConsoleRibbon);
@@ -89,10 +89,13 @@ public sealed class ControllerWindowTests(WpfStaFixture sta)
             vm.EnterControllerMode();
             await ShellTestSupport.SettleAsync();
 
-            Assert.Equal(Visibility.Collapsed, window.ConsoleCaption.Visibility);
-            Assert.False(window.Topmost); // full screen, but an ordinary window: the user can still switch to other apps
-            Assert.Equal(monitor!.Value.Width, window.Width, 1);
-            Assert.Equal(monitor.Value.Height, window.Height, 1);
+            Assert.Equal(Visibility.Visible, window.ConsoleCaption.Visibility); // the minimize, maximize and close buttons stay
+            Assert.False(window.Topmost); // an ordinary window: the user can still switch to other apps
+            var area = WindowWorkArea.Of(window);
+            Assert.NotNull(area);
+            Assert.Equal(area!.Value.Width, window.Width, 1);   // the usable area: everything above the taskbar - not the whole monitor
+            Assert.Equal(area.Value.Height, window.Height, 1);
+            Assert.True(window.Height <= monitor!.Value.Height);
             var scale = Assert.IsType<ScaleTransform>(window.RootGrid.LayoutTransform);
             Assert.Equal(ControllerScale.For(monitor.Value.Width, monitor.Value.Height), scale.ScaleX);
             Assert.True(window.Shell.HasPadHints);
@@ -383,7 +386,7 @@ public sealed class ControllerWindowTests(WpfStaFixture sta)
 
             vm.EnterControllerMode();
             await ShellTestSupport.SettleAsync();
-            Assert.Equal(Visibility.Collapsed, window.ConsoleCaption.Visibility); // full screen: no caption
+            Assert.Equal(Visibility.Visible, window.ConsoleCaption.Visibility); // not full screen: the caption and its buttons stay
             vm.ExitControllerMode();
             await ShellTestSupport.SettleAsync();
             Assert.Equal(Visibility.Visible, window.ConsoleCaption.Visibility);   // the PlayStation caption is back
@@ -403,7 +406,7 @@ public sealed class ControllerWindowTests(WpfStaFixture sta)
     });
 
     [Fact]
-    public void ComingBackFromAGame_KeepsControllerModeFullScreenAndOn() => sta.RunAsync(async () =>
+    public void ComingBackFromAGame_KeepsControllerModeOnAndTheSameSize() => sta.RunAsync(async () =>
     {
         GameLauncher.Behaviors.Motion.AnimationsEnabled = () => false;
         ThemeManager.Apply(ThemeId.ConsoleRibbon);

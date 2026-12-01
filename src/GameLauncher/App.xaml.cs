@@ -26,6 +26,10 @@ public partial class App : Application
         if (args.Contains(ElevatedCleaner.Switch))
             return ElevatedCleaner.RunFromArguments(args);
 
+        // The elevated copy that makes Windows start a game's programs at High priority (see PriorityRegistry): run once per program, never at a launch.
+        if (args.Contains(PriorityRegistry.Switch))
+            return PriorityRegistry.RunFromArguments(args);
+
         // The elevated copy that pauses Windows services while a game runs and starts them again after (see ServiceGuard).
         if (args.Contains(ServiceGuard.Switch))
             return ServiceGuard.RunFromArguments(args);

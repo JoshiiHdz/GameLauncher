@@ -709,7 +709,7 @@
                                 </TextBlock>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                                <Button x:Name="HeroPlay" Style="{StaticResource HeroPlayButton}" Content="Play" Command="{Binding PlayCommand}" CommandParameter="{Binding HeroGame}" />
+                                <Button x:Name="HeroPlay" Style="{StaticResource HeroPlayButton}" Content="{Binding RibbonPlayLabel}" Command="{Binding PlayOrCloseCommand}" CommandParameter="{Binding HeroGame}" />
                                 <Button x:Name="HeroDetails" Style="{StaticResource HeroButton}" Content="Details" Padding="18,0" Margin="8,0,0,0"
                                         Command="{Binding Library.ShowGameDetailsCommand}" CommandParameter="{Binding HeroGame}" />
                                 <Button x:Name="HeroMore" Style="{StaticResource HeroButton}" Width="44" Margin="8,0,0,0" ToolTip="More" Click="HeroMore_Click">

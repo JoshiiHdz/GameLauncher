@@ -68,10 +68,12 @@ public partial class LibraryViewModel
     internal void ResetSettingsCore()
     {
         VibrantBackground = true;
+        MinimizeOnGameStart = true;
         MinimizeToTrayWhileGaming = true;
         MinimizeToTrayOnMinimize = false;
         ControllerMap.Reset();
         OptimizeBeforeLaunch = false;
+        KeepAwakeWhilePlaying = true;
         FocusPlayEnabled = false;
         FocusPlayOnlyWhenPluggedIn = true;
         _settings.GameTweaksOnLaunch.Clear();

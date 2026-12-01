@@ -16,6 +16,10 @@ internal static class NoRealRegistry
         LibraryViewModel.ServiceStatesFactory = () => new NoServices(); // and none asks the real service manager
         LibraryViewModel.StartupSourceFactory = () => new EmptyStartup(); // no test reads (or changes) the startup list of the PC it runs on
         LibraryViewModel.WindowsOldSizerFactory = () => null; // and none walks a real Windows.old
+        LibraryViewModel.LiveSettingsRefresh = null;          // and none changes the real Sticky Keys or mouse settings of the PC it runs on
+        LibraryViewModel.GraphicsCardCountFactory = () => 2;  // and the tweak list does not depend on the graphics cards of the PC it runs on
+        KeepAwake.BeginForTest = () => { };                   // and none asks Windows to stay awake
+        KeepAwake.EndForTest = () => { };
     }
 }
 

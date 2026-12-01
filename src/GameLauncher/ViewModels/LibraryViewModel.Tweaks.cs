@@ -29,7 +29,7 @@ public sealed partial class TweakRow : ObservableObject
     public string Effect => Tweak.Effect;
     public string Group => Tweak.Group;
 
-    /// <summary>"Windows asks permission once per game" for the service tweaks, "No permission needed" for the others.</summary>
+    /// <summary>"Only when Axis runs as administrator" for the service tweaks, "No permission needed" for the others.</summary>
     public string Requirement => Tweak.Requirement;
 
     /// <summary>Switched on in the launcher: it is applied when a game starts.</summary>
@@ -115,7 +115,10 @@ public partial class LibraryViewModel
     /// <summary>The one registry access both the engine (which writes) and the state reader (which only reads) use.</summary>
     private IUserRegistry UserRegistry => _userRegistry ??= UserRegistryFactory();
 
-    private GameTweakEngine TweakEngine => _tweakEngine ??= new GameTweakEngine(UserRegistry, _settings, SaveSettingsOnUiThread);
+    /// <summary>Tells Windows a changed setting is in force (Sticky Keys shortcuts, mouse acceleration). Tests replace it with nothing, so none changes the real ones.</summary>
+    internal static Action<IReadOnlyCollection<string>>? LiveSettingsRefresh { get; set; } = SystemSettingsRefresh.Apply;
+
+    private GameTweakEngine TweakEngine => _tweakEngine ??= new GameTweakEngine(UserRegistry, _settings, SaveSettingsOnUiThread, ids => LiveSettingsRefresh?.Invoke(ids));
 
     /// <summary>Every tweak with its switch. The same rows are shown on the Optimize page and in Settings.</summary>
     public ObservableCollection<TweakRow> GameTweakRows { get; } = new();
@@ -127,11 +130,21 @@ public partial class LibraryViewModel
 
     public IReadOnlyList<TweakRow> ServiceRows => GameTweakRows.Where(r => r.Tweak.Kind == TweakKind.Service).ToList();
 
+    /// <summary>How many graphics cards this PC has (physical ones); 2 when it cannot be told, so nothing is hidden on a guess. Tests replace it.</summary>
+    internal static Func<int> GraphicsCardCountFactory { get; set; } = () => GraphicsCards.PhysicalCount() ?? 2;
+
     private void InitializeGameTweaks()
     {
         _settings.GameTweaksOnLaunch.RemoveAll(id => GameTweakCatalog.ById(id) is not { } t || t.Kind == TweakKind.Launcher); // a tweak an earlier version had (Error Reporting) is simply gone
+        var singleGraphicsCard = GraphicsCardCountFactory() < 2;
         foreach (var tweak in GameTweakCatalog.All)
+        {
+            // "Use the fastest graphics card" only means something with two: it is not offered on a PC with one.
+            if (tweak.Id == GameTweakCatalog.GpuHigh.Id && singleGraphicsCard)
+                continue;
+
             GameTweakRows.Add(new TweakRow(tweak, IsOnByDefault(tweak.Id), OnTweakSwitched));
+        }
 
         UpdatePowerRow();
         TweakEngine.End(); // changes an earlier crash or power cut never undid: put them back now
@@ -142,6 +155,7 @@ public partial class LibraryViewModel
     {
         GameTweakCatalog.MemoryTrimId => OptimizeBeforeLaunch,
         GameTweakCatalog.PowerPlanId => FocusPlayEnabled,
+        GameTweakCatalog.KeepAwakeId => KeepAwakeWhilePlaying,
         _ => _settings.GameTweaksOnLaunch.Contains(id),
     };
 
@@ -155,6 +169,9 @@ public partial class LibraryViewModel
                 break;
             case GameTweakCatalog.PowerPlanId:
                 FocusPlayEnabled = on;
+                break;
+            case GameTweakCatalog.KeepAwakeId:
+                KeepAwakeWhilePlaying = on; // saves itself
                 break;
             default:
                 _settings.GameTweaksOnLaunch.RemoveAll(i => i == id);
@@ -190,6 +207,8 @@ public partial class LibraryViewModel
                 ids.Add(GameTweakCatalog.MemoryTrimId);
             if (FocusPlayEnabled)
                 ids.Add(GameTweakCatalog.PowerPlanId);
+            if (KeepAwakeWhilePlaying)
+                ids.Add(GameTweakCatalog.KeepAwakeId);
 
             return ids;
         }
@@ -263,6 +282,7 @@ public partial class LibraryViewModel
                         {
                             GameTweakCatalog.MemoryTrimId => MemoryState(memory),
                             GameTweakCatalog.PowerPlanId => PowerState(plans),
+                            GameTweakCatalog.KeepAwakeId => new(null, "Asked of Windows while a game runs"),
                             _ => TweakStateReader.Read(id, registry, services),
                         };
                     }
@@ -309,19 +329,28 @@ public partial class LibraryViewModel
     /// <summary>Called just before a game is launched from here: applies the tweaks that are switched on. The user-setting ones are applied at once; the service ones start
     /// the elevated copy (Windows asks permission) without making the game wait. Never throws: a tweak problem must not stop a game from starting.</summary>
     internal void BeginGameTweaks(GameEntry game) =>
-        BeginGameTweaks(game.Name, game.ExecutablePath, TweaksForGame(game.Id), GetRaiseGamePriority(game.Id) && GetPriorityNeedsHelper(game.Id));
+        BeginGameTweaks(game.Name, game.ExecutablePath, TweaksForGame(game.Id));
 
-    private void BeginGameTweaks(string gameName, string? executable, IReadOnlyList<string> wanted, bool priorityHelper = false)
+    private void BeginGameTweaks(string gameName, string? executable, IReadOnlyList<string> wanted)
     {
         try
         {
-            if (wanted.Count == 0 && !priorityHelper)
+            if (wanted.Count == 0)
                 return;
 
             var applied = TweakEngine.Begin(wanted, executable);
             var services = wanted.Where(i => GameTweakCatalog.ById(i) is { Kind: TweakKind.Service }).ToList();
-            if ((services.Count > 0 || priorityHelper) && _serviceGuard is null)
-                _serviceGuard = ServiceGuard.Start(services, priorityHelper);
+
+            // Pausing a Windows service needs administrator rights. It used to ask Windows for them at every game start; that prompt is gone. The service tweaks now run
+            // only when the launcher was itself started as administrator, and are skipped (with a line in the log) otherwise.
+            if (services.Count > 0 && ServiceGuard.StartForTest is null && !ElevatedCleaner.IsAdministrator())
+            {
+                Logger.Info($"Game tweaks for '{gameName}': not pausing {string.Join(", ", services)} - that needs administrator rights, and the launcher is not running as administrator. Start it as administrator to use these.");
+                services = [];
+            }
+
+            if (services.Count > 0 && _serviceGuard is null)
+                _serviceGuard = ServiceGuard.Start(services);
 
             if (applied.Count > 0 || _serviceGuard is not null)
                 Logger.Info($"Game tweaks for '{gameName}': {string.Join(", ", applied)}{(_serviceGuard is not null ? " + services helper requested (see below for what it paused)" : "")}.");
@@ -342,6 +371,7 @@ public partial class LibraryViewModel
                 Logger.Info("Game tweaks: the game has ended - putting everything back.");
 
             TweakEngine.End();
+            KeepAwake.End();
             _serviceGuard?.Dispose();
             _serviceGuard = null;
             if (something)

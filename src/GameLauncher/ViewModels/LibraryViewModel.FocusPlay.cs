@@ -202,24 +202,22 @@ public partial class LibraryViewModel
         _settingsService.Save(_settings);
     }
 
-    /// <summary>Programs of the game that refused High priority with "access denied". If the administrator helper is running for this game they are handed to it (it
-    /// raises them with its own rights and keeps them there); otherwise the game is remembered, so the next launch from here asks Windows for permission once.</summary>
+    /// <summary>Programs of the game that refused High priority with "access denied" (their protection does not let the launcher change them). Their file names are
+    /// remembered, and the next launch from here asks Windows once to start exactly those at High priority itself - which no protection can refuse, and which never
+    /// needs asking again.</summary>
     private void HandleRefused(GameEntry game, IReadOnlyList<RaiseResult> results)
     {
-        var denied = results.Where(r => r.Denied).Select(r => r.Id).ToList();
+        var denied = results.Where(r => r.Denied).ToList();
         if (denied.Count == 0)
             return;
 
-        if (ServiceGuard.HelperActive)
-        {
-            ServiceGuard.RequestRaise(denied);
-            Logger.Info($"High priority: '{game.Name}' pid {string.Join(", ", denied)} refused it from the launcher (access denied) - handed to the administrator helper.");
-            return;
-        }
-
+        RememberRefusedPrograms(game, denied.Select(r => r.Name));
         SetPriorityNeedsHelper(game.Id, true);
-        Logger.Info($"High priority: '{game.Name}' pid {string.Join(", ", denied)} refused it from the launcher (access denied). The next launch from here will ask for permission once so an administrator helper can raise it.");
-        StatusText = $"{game.Name} blocks High priority from the launcher. Start it from here next time: Windows will ask permission once, and the priority will be raised.";
+        var pending = PriorityImageNamesOf(game.Id).Any(n => !PriorityRegistry.IsApplied(n));
+        Logger.Info($"High priority: '{game.Name}' pid {string.Join(", ", denied.Select(r => r.Id))} refused it from the launcher (access denied)."
+            + (pending ? " The next launch from here will ask Windows once to start it at High priority itself." : ""));
+        if (pending)
+            StatusText = $"{game.Name} blocks High priority from the launcher. Start it from here next time: Windows will ask permission once, and from then on it starts at High priority with no prompt.";
     }
 
     private static void LogRaise(GameEntry game, IReadOnlyList<RaiseResult> results)
@@ -248,6 +246,7 @@ public partial class LibraryViewModel
         var tried = new HashSet<int>();
         var raisedOk = new Dictionary<int, DateTime>();   // pid -> when it was last raised
         var resets = new Dictionary<int, int>();          // pid -> how many times it was put back
+        var protectedPids = new HashSet<int>();           // pid -> its protection refuses us: asking again every 2 s changes nothing and fills the log
         var told = false;
 
         while (!ct.IsCancellationRequested)
@@ -271,6 +270,11 @@ public partial class LibraryViewModel
                 if (now is null)
                 {
                     raisedOk.Remove(id); // gone
+                    protectedPids.Remove(id);
+                }
+                else if (protectedPids.Contains(id))
+                {
+                    // Already known to refuse us: not asked again (see below).
                 }
                 else if (now is not ("High" or "RealTime"))
                 {
@@ -284,7 +288,17 @@ public partial class LibraryViewModel
                     LogRaise(game, again);
                     HandleRefused(game, again);
                     if (again.Any(r => r.Raised))
+                    {
                         raisedOk[id] = DateTime.UtcNow;
+                    }
+                    else if (again.Any(r => r.Denied))
+                    {
+                        // The game lowered its own priority and its protection will not let the launcher raise it again. Windows' start-at-High setting only works when a
+                        // program is created, so nothing more can be done from here for this process: say so once, and stop asking.
+                        protectedPids.Add(id);
+                        Logger.Warn($"High priority: '{game.Name}' pid {id} lowered its own priority to {now} and its protection refuses the launcher - not asking again for this process.");
+                        StatusText = $"{game.Name} started at High priority, then lowered it to {now} itself, and its protection won't let Axis change it back.";
+                    }
                 }
             }
 
@@ -343,6 +357,64 @@ public partial class LibraryViewModel
         _settingsService.Save(_settings);
         foreach (var game in _allGames.Where(g => g.Id == gameId))
             game.HighPriority = value;
+
+        // Turned on for a game whose programs refused before: ask Windows once, now, so it starts at High from then on. Turned off: take that setting away again.
+        SyncPriorityRegistry(gameId, value);
+    }
+
+    /// <summary>The file names this game's programs refused High priority with (and so need Windows' own start-at-High setting), as seen on this PC.</summary>
+    internal IReadOnlyList<string> PriorityImageNamesOf(string gameId) => _settings.Overrides.GetValueOrDefault(gameId)?.PriorityImageNames ?? [];
+
+    /// <summary>Asks Windows (once, in its own permission prompt) to set - or, when <paramref name="enable"/> is false, take away - the start-at-High setting for the programs of
+    /// this game that need it and are not in that state yet. Does nothing when there are none, so it never prompts for nothing. Off the UI thread: the prompt waits for the person.</summary>
+    private void SyncPriorityRegistry(string gameId, bool enable)
+    {
+        var names = PriorityImageNamesOf(gameId);
+        var todo = names.Where(n => PriorityRegistry.IsApplied(n) != enable).ToList();
+        if (todo.Count == 0)
+            return;
+
+        // Waits for the answer on purpose: Windows' own prompt is modal anyway, and the setting must be in place BEFORE the game's programs are created (it is applied
+        // when they start, not afterwards). It is asked at most once per game, so this is not a pause anyone meets twice.
+        var done = PriorityRegistry.Request(todo, enable);
+        if (done)
+            Logger.Info($"Priority registry: {string.Join(", ", todo)} {(enable ? "now start" : "no longer start")} at High priority.");
+    }
+
+    /// <summary>Before a game starts: Windows is asked - once, ever - to start the game's own program at High priority itself, so the very first launch is already right and
+    /// no permission prompt appears at any launch after it. The program is the game's own executable (from where the launcher found the game), plus any program that
+    /// refused High priority at an earlier launch. This replaces the prompt that used to appear at EVERY launch.</summary>
+    internal void EnsurePriorityRegistryBeforeLaunch(GameEntry game)
+    {
+        if (!GetRaiseGamePriority(game.Id))
+            return;
+
+        // The game's own program, read from where it was found - never from a list of names.
+        if (PriorityImageNamesOf(game.Id).Count == 0
+            && game.ExecutablePath is { } exe && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(exe))
+            RememberRefusedPrograms(game, [System.IO.Path.GetFileName(exe)]);
+
+        SyncPriorityRegistry(game.Id, enable: true);
+    }
+
+    private void RememberRefusedPrograms(GameEntry game, IEnumerable<string?> processNames)
+    {
+        var names = processNames.Select(PriorityRegistry.ImageNameOf).Where(n => n is not null).Cast<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (names.Count == 0)
+            return;
+
+        if (!_settings.Overrides.TryGetValue(game.Id, out var over))
+        {
+            over = new GameOverride();
+            _settings.Overrides[game.Id] = over;
+        }
+
+        var added = names.Where(n => !over.PriorityImageNames.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (added.Count == 0)
+            return;
+
+        over.PriorityImageNames.AddRange(added);
+        _settingsService.Save(_settings);
     }
 
     /// <summary>The "High priority" item of a game's menu (Axis's card menu, the More menus, the home cards): one click, no page to open first.</summary>

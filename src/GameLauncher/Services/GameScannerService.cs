@@ -229,6 +229,9 @@ public sealed class GameScannerService
                 ], progress, ct));
             }
 
+            foreach (var (extra, game) in CompanionFilter.Remove(results, ct))
+                Logger.Info($"Not a game: '{extra.Name}' is an extra shipped beside '{game.Name}' (same title folder, exe named after it, a fraction of its size).");
+
             var (deduped, mergedGameIds) = DeduplicateByInstallLocation(results);
 
             // After the merge, so a game a launcher also reported is still folded into that launcher's entry the usual way. What is
@@ -552,7 +555,7 @@ public sealed class GameScannerService
     /// matches neither rule and is correctly left unverified, for every source including EA.</summary>
     private static bool IsVerifiedSameExecutable(string launcherExe, string manualExe, GameSource launcherSource)
     {
-        if (string.Equals(launcherExe, manualExe, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(NormalizeDir(launcherExe), NormalizeDir(manualExe), StringComparison.OrdinalIgnoreCase))
             return true;
 
         if (launcherSource != GameSource.Ea)
@@ -573,7 +576,7 @@ public sealed class GameScannerService
     }
 
     private static string NormalizeDir(string path) =>
-        path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
 
     private static bool IsAncestorDir(string ancestor, string descendant) =>
         descendant.StartsWith(ancestor + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);

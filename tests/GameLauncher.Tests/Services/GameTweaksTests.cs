@@ -40,7 +40,7 @@ public sealed class GameTweaksTests
                 Assert.NotEmpty(GameTweakCatalog.ServicesFor(tweak.Id));
                 Assert.True(tweak.NeedsPermission);
             }
-            else if (tweak.Id != GameTweakCatalog.GpuHigh.Id && tweak.Id != GameTweakCatalog.WindowedOptimizations.Id) // (these two are worked out per game or merged into a value)
+            else if (tweak.Id != GameTweakCatalog.GpuHigh.Id && tweak.Id != GameTweakCatalog.WindowedOptimizations.Id && tweak.Id != GameTweakCatalog.StickyKeysOff.Id) // (these are worked out per game, merged into a value, or computed from what the person already has)
             {
                 Assert.NotEmpty(GameTweakCatalog.ChangesFor(tweak.Id));
                 Assert.All(GameTweakCatalog.ChangesFor(tweak.Id), c => Assert.DoesNotContain("HKEY", c.Key)); // current-user paths only

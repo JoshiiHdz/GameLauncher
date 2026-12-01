@@ -64,8 +64,9 @@ public sealed class GameSessionWatcher
     /// true - both mean "this launch is over, safe to restore the window."
     /// </summary>
     public Task<bool> WaitForExitAsync(
-        GameEntry game, Process? launched, CancellationToken ct = default, Action<IReadOnlySet<int>>? onProcessBatchChanged = null) =>
-        WaitForExitAsync(game, launched is null ? null : _processProvider.Wrap(launched), ct, onProcessBatchChanged);
+        GameEntry game, Process? launched, CancellationToken ct = default, Action<IReadOnlySet<int>>? onProcessBatchChanged = null,
+        SessionOutcome? outcome = null, Func<bool>? launcherBusy = null) =>
+        WaitForExitAsync(game, launched is null ? null : _processProvider.Wrap(launched), ct, onProcessBatchChanged, outcome, launcherBusy);
 
     /// <summary>Same contract as the Process-taking overload above, but against the IGameProcess seam
     /// directly - this is the one GameLauncher.Tests calls, with a fake `launched` (or none) instead of
@@ -88,7 +89,8 @@ public sealed class GameSessionWatcher
     /// is a known, accepted limitation of this increment rather than something to silently work around
     /// here.</summary>
     internal async Task<bool> WaitForExitAsync(
-        GameEntry game, IGameProcess? launched, CancellationToken ct, Action<IReadOnlySet<int>>? onProcessBatchChanged = null)
+        GameEntry game, IGameProcess? launched, CancellationToken ct, Action<IReadOnlySet<int>>? onProcessBatchChanged = null,
+        SessionOutcome? outcome = null, Func<bool>? launcherBusy = null)
     {
         var candidateNames = _nameDiscovery.GetCandidateNames(game.InstallDir);
         Logger.Info($"'{game.Name}': watching for {candidateNames.Count} candidate exe name(s) "
@@ -102,9 +104,38 @@ public sealed class GameSessionWatcher
 
         var discoveryDeadline = _timeProvider.GetUtcNow() + _options.DiscoveryTimeout;
         List<IGameProcess> running = [];
+        var loggedBusy = false;
 
-        while (_timeProvider.GetUtcNow() < discoveryDeadline && !ct.IsCancellationRequested)
+        bool LauncherIsBusy()
         {
+            var busy = false;
+            try
+            {
+                busy = launcherBusy?.Invoke() ?? false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+            }
+
+            if (busy && !loggedBusy)
+            {
+                loggedBusy = true;
+                Logger.Info($"'{game.Name}': its launcher is updating it - waiting for that to finish before looking for the game.");
+            }
+
+            return busy;
+        }
+
+        // The limit is only a backstop for a launch that went nowhere. While the game's own launcher says it is updating the game, nothing is wrong and
+        // there is nothing to give up on: the limit counts from the last moment the launcher was busy, so the game gets the whole usual time to appear
+        // once the update is done (it starts a few seconds after, not at the instant the update ends).
+        while (!ct.IsCancellationRequested)
+        {
+            if (LauncherIsBusy())
+                discoveryDeadline = _timeProvider.GetUtcNow() + _options.DiscoveryTimeout;
+            else if (_timeProvider.GetUtcNow() >= discoveryDeadline)
+                break;
+
             running = FindRunning(game, candidateNames, launched);
             if (running.Count > 0)
                 break;
@@ -129,6 +160,8 @@ public sealed class GameSessionWatcher
 
             Logger.Warn($"Never saw a running process for '{game.Name}' within "
                 + $"{_options.DiscoveryTimeout.TotalMinutes:0} minutes - assuming the launch failed and restoring the window.");
+            if (outcome is not null)
+                outcome.NeverStarted = true;
             return true;
         }
 
@@ -315,6 +348,8 @@ public sealed class GameSessionWatcher
                 Logger.Info($"'{game.Name}' exited{(confirmedRealSession ? " (confirmed real play session)" : "")} - "
                     + $"no replacement process found under '{game.InstallDir}' within the "
                     + $"{gracePeriod.TotalSeconds:0}s handoff window (handoff wait: {handoffWaitDuration.TotalSeconds:0.0}s).");
+                if (outcome is not null)
+                    outcome.ConfirmedRealSession = confirmedRealSession;
                 return true;
             }
 

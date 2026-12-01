@@ -130,11 +130,13 @@ public partial class LibraryViewModel
         DetectManual = s.DetectManual;
         IsSidebarExpanded = s.SidebarExpanded;
         VibrantBackground = s.VibrantBackground;
+        MinimizeOnGameStart = s.MinimizeOnGameStart;
         MinimizeToTrayWhileGaming = s.MinimizeToTrayWhileGaming;
         MinimizeToTrayOnMinimize = s.MinimizeToTrayOnMinimize;
         TrackExternalGames = s.TrackExternalGames;
         CheckForUpdates = s.CheckForUpdates;
         OptimizeBeforeLaunch = s.OptimizeBeforeLaunch;
+        KeepAwakeWhilePlaying = s.KeepAwakeWhilePlaying;
         FocusPlayEnabled = s.FocusPlay;
         FocusPlayOnlyWhenPluggedIn = s.FocusPlayOnlyWhenPluggedIn;
         _settings.GameTweaksOnLaunch = s.GameTweaksOnLaunch.Where(id => GameTweakCatalog.ById(id) is not null).Distinct().ToList(); // only tweaks this app knows

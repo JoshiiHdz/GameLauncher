@@ -80,6 +80,11 @@
         <MenuItem Header="Play"
                   Command="{Binding PlacementTarget.Tag.LaunchCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                   CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+        <MenuItem Header="Force close"
+                  Visibility="{Binding PlacementTarget.DataContext.IsPlayingNow, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}"
+                  Command="{Binding PlacementTarget.Tag.ForceCloseGameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                  ToolTip="Ends the game now. Unsaved progress is lost." />
         <Separator />
         <MenuItem Header="{Binding PlacementTarget.DataContext.Favorite, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={x:Static conv:FavoriteToMenuTextConverter.Instance}}"
                   Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
@@ -239,9 +244,9 @@
                                      identity badge - shown only when automatic identification could not settle which game this is; it invites the user to identify it
                                      and says nothing about the cover being displayed. The star has the top right to itself. -->
                                 <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,8,0,0">
-                                    <Border x:Name="RunningPill" Padding="8,3" CornerRadius="999" HorizontalAlignment="Left"
+                                    <Border x:Name="RunningPill" Padding="8,3" CornerRadius="6" HorizontalAlignment="Left"
                                             Background="{DynamicResource Accent}" ToolTip="This game is running now"
-                                            Visibility="{Binding IsRunning, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                                            Visibility="{Binding IsPlayingNow, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                                         <StackPanel Orientation="Horizontal">
                                             <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentInk}" VerticalAlignment="Center" />
                                             <TextBlock Text="Running" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentInk}" Margin="5,0,0,0" />

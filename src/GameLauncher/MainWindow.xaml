@@ -1174,6 +1174,52 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,14,0"
                           Visibility="{Binding HasNoGames, Converter={x:Static conv:InverseBoolToVisibilityConverter.Instance}}">
                 <StackPanel>
+                <!-- Now playing: appears by itself, above everything, while a game is starting or running - the way to close it is right here, with nothing to open.
+                     One bar per game that is on (usually one). -->
+                <ItemsControl x:Name="NowPlayingBar" ItemsSource="{Binding PlayingGames}" Focusable="False" Margin="0,0,0,18"
+                              Visibility="{Binding HasPlayingGames, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,0,0,8" Padding="14,12" CornerRadius="14" Background="{DynamicResource Surface}"
+                                    BorderBrush="{DynamicResource Accent}" BorderThickness="1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="46" Height="62" CornerRadius="8" Margin="0,0,14,0" ClipToBounds="True"
+                                            Visibility="{Binding IsCoverArt, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                                        <Border.Background>
+                                            <ImageBrush ImageSource="{Binding Icon}" Stretch="UniformToFill" />
+                                        </Border.Background>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="NOW PLAYING" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource Accent}" />
+                                        <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                        <TextBlock Text="{Binding PlayingStatus}" FontSize="12.5" Foreground="{DynamicResource Muted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <!-- One button: it ends the game now (unsaved progress is lost). For a game that is only "Starting" it gives up on the launch. -->
+                                        <ui:Button Content="Force close" Icon="{ui:SymbolIcon Dismiss24}" Appearance="Danger" Height="38" Padding="16,0" FontSize="13" FontWeight="SemiBold"
+                                                   ToolTip="End the game now. Unsaved progress is lost."
+                                                   Command="{Binding DataContext.ForceCloseGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}">
+                                            <ui:Button.Style>
+                                                <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsClosing}" Value="True">
+                                                            <Setter Property="IsEnabled" Value="False" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:Button.Style>
+                                        </ui:Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <!-- "Jump back in" hero: the one visible game with the newest DateAdded, shown only on the
                      true unfiltered home view (LibraryViewModel.FeaturedGame hides it under search/a drive
                      filter - see its own remarks on why "recently added" rather than "most played": this

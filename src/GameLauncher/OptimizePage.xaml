@@ -71,8 +71,6 @@
         <Border Grid.Row="0" Margin="0,8,0,0" BorderBrush="#14FFFFFF" BorderThickness="0,0,0,1">
             <WrapPanel x:Name="TabBar">
                 <RadioButton x:Name="BoostTab" Style="{StaticResource OptimizeTabStyle}" Content="Game boost" GroupName="OptimizeTabs" IsChecked="{Binding IsBoostTab, Mode=TwoWay}" />
-                <RadioButton x:Name="HealthTab" Style="{StaticResource OptimizeTabStyle}" Content="{Binding HealthTabText}" GroupName="OptimizeTabs" IsChecked="{Binding IsHealthTab, Mode=TwoWay}"
-                             Visibility="{Binding HasAdvisor, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
                 <RadioButton x:Name="StartupTab" Style="{StaticResource OptimizeTabStyle}" Content="{Binding StartupTabText}" GroupName="OptimizeTabs" IsChecked="{Binding IsStartupTab, Mode=TwoWay}"
                              Visibility="{Binding HasStartup, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
                 <RadioButton x:Name="CleanUpTab" Style="{StaticResource OptimizeTabStyle}" Content="Clean up" GroupName="OptimizeTabs" IsChecked="{Binding IsCleanUpTab, Mode=TwoWay}" />
@@ -139,41 +137,8 @@
                     <TextBlock Text="WINDOWS SETTINGS" Style="{StaticResource TweakGroupHeadingStyle}" />
                     <ItemsControl x:Name="TweakList" ItemsSource="{Binding Tweaks.WindowsSettingRows}" ItemTemplate="{StaticResource TweakRowTemplate}" Focusable="False" />
 
-                    <TextBlock Text="BACKGROUND SERVICES - Windows asks permission once per game" Style="{StaticResource TweakGroupHeadingStyle}" />
+                    <TextBlock Text="BACKGROUND SERVICES - only when Axis runs as administrator" Style="{StaticResource TweakGroupHeadingStyle}" />
                     <ItemsControl x:Name="ServiceTweakList" ItemsSource="{Binding Tweaks.ServiceRows}" ItemTemplate="{StaticResource TweakRowTemplate}" Focusable="False" />
-                    </StackPanel></Border>
-                </StackPanel>
-            </ScrollViewer>
-
-            <!-- ================= Health check ================= -->
-            <ScrollViewer x:Name="HealthSection" Padding="0,12,14,0" Margin="0,0,0,16" VerticalScrollBarVisibility="Auto"
-                          Visibility="{Binding IsHealthTab, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
-                <StackPanel>
-                    <Border Style="{StaticResource GroupCard}" Visibility="{Binding HasAdvisor, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}"><StackPanel>
-                    <TextBlock Text="Gaming health check" Style="{StaticResource SectionHeadingStyle}" />
-                    <TextBlock Text="How this PC is set up for games, and what is worth changing - and what is not. It only reads: nothing is changed unless you switch a tweak on."
-                               Style="{StaticResource SectionNoteStyle}" />
-                    <ItemsControl x:Name="AdvisorList" ItemsSource="{Binding AdvisorRows}" Focusable="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Symbol="{Binding Icon, Converter={x:Static conv:SymbolNameConverter.Instance}}" FontSize="18" Margin="0,2,12,0" VerticalAlignment="Top"
-                                                   Foreground="{DynamicResource Accent}" />
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Detail}" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                        <ui:Button Content="{Binding ActionText}" Command="{Binding ApplyCommand}" Margin="0,8,0,0" HorizontalAlignment="Left"
-                                                   Visibility="{Binding HasAction, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
-                                    </StackPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <ui:Button Content="Check again" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding CheckGamingHealthCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
                     </StackPanel></Border>
                 </StackPanel>
             </ScrollViewer>

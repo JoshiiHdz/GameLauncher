@@ -51,7 +51,7 @@ public partial class SettingsPage : UserControl
             if (index == LibraryViewModel.PerformanceSettingsCategory)
             {
                 _ = library.CheckFocusPlayAvailabilityAsync();
-                library.ShowOptimizeTabs(); // the tabs' own details: the health check, startup apps, what Windows has for each tweak
+                library.ShowOptimizeTabs(); // the tabs' own details: startup apps, what Windows has for each tweak
             }
         }
 

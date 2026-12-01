@@ -173,7 +173,7 @@ public sealed partial class ShellState : ObservableObject
         if (e.PropertyName is nameof(GameEntry.HasPlayTime))
             OnPropertyChanged(nameof(HeroEyebrow));
 
-        if (e.PropertyName is nameof(GameEntry.IsRunning))
+        if (e.PropertyName is nameof(GameEntry.IsRunning) or nameof(GameEntry.IsStarting) or nameof(GameEntry.IsClosing))
             OnPropertyChanged(nameof(RibbonPlayLabel));
 
         if (e.PropertyName is nameof(GameEntry.Favorite) or nameof(GameEntry.Collections) or nameof(GameEntry.InstallSizeDisplay)
@@ -295,7 +295,25 @@ public sealed partial class ShellState : ObservableObject
 
     public string RibbonTitle => LibraryTileFocused ? "All games" : HeroGame?.Name ?? string.Empty;
 
-    public string RibbonPlayLabel => LibraryTileFocused ? "Open library" : HeroGame is { IsRunning: true } ? "Running" : "Play";
+    /// <summary>The hero's big button: Play; and for a game that is playing, the way to end it - "Force close".</summary>
+    public string RibbonPlayLabel => LibraryTileFocused ? "Open library"
+        : HeroGame is { IsStarting: true } ? "Cancel launch"
+        : HeroGame is { IsRunning: true, IsClosing: true } ? "Closing..."
+        : HeroGame is { IsRunning: true } ? "Force close" : "Play";
+
+    /// <summary>What the hero's big button does: launch the game, or end it when it is running (or give up on it when it never started). Only the hero button does this -
+    /// a tile pressed by mistake still just says the game is running.</summary>
+    [RelayCommand]
+    private void PlayOrClose(GameEntry? game)
+    {
+        if (game is null)
+            return;
+
+        if (game.IsRunning && !game.IsClosing)
+            Library.ForceCloseGameCommand.Execute(game);
+        else if (!game.IsRunning)
+            Play(game);
+    }
 
     public string RibbonMeta
     {
@@ -832,6 +850,10 @@ public sealed partial class ShellState : ObservableObject
         if (play)
             groups[0].Add(new ShellMenuItem("Play", () => Play(game)));
 
+        // A game that is playing can be ended from here.
+        if (game.IsPlayingNow)
+            groups[0].Add(new ShellMenuItem("Force close", () => Library.ForceCloseGameCommand.Execute(game), destructive: true));
+
         if (details)
             groups[0].Add(new ShellMenuItem("Game details...", () => Library.ShowGameDetailsCommand.Execute(game)));
 
@@ -943,6 +965,12 @@ public sealed partial class ShellState : ObservableObject
         if (game.IsRunning)
         {
             ShowFeedback($"{game.Name} is already running", "", game);
+            return;
+        }
+
+        if (Library.OtherRunningGame(game) is { } running)
+        {
+            ShowFeedback($"Can't start {game.Name}: {running.Name} is running", $"Only one game runs at a time. Select {running.Name} and choose Force close, then start {game.Name}.", game);
             return;
         }
 

@@ -27,6 +27,16 @@ public partial class LibraryViewModel
         RefreshGameTweakRows(); // the list shows the same switch
     }
 
+    [ObservableProperty]
+    private bool _keepAwakeWhilePlaying = true;
+
+    partial void OnKeepAwakeWhilePlayingChanged(bool value)
+    {
+        _settings.KeepAwakeWhilePlaying = value;
+        _settingsService.Save(_settings);
+        RefreshGameTweakRows(); // the list shows the same switch
+    }
+
     /// <summary>The install folder of the game being played, if any - memory trimming must never touch that game.</summary>
     private IReadOnlyList<string> RunningGameFolders() =>
         _runningGameId is { } id && _allGames.FirstOrDefault(g => g.Id == id) is { } running && !string.IsNullOrWhiteSpace(running.InstallDir)
@@ -53,9 +63,6 @@ public partial class LibraryViewModel
         }
     }
 
-    /// <summary>Makes what the gaming health check reads. Tests replace it.</summary>
-    internal static Func<IPowerPlans, Func<MemoryStatus>, IAdvisorFacts> AdvisorFactsFactory { get; set; } = (plans, memory) => new SystemAdvisorFacts(plans, memory);
-
     /// <summary>Makes the startup entries the Optimize page lists. Tests replace it, so no test reads or changes a real PC's startup list.</summary>
     internal static Func<IStartupSource> StartupSourceFactory { get; set; } = () => new SystemStartupSource();
 
@@ -67,19 +74,19 @@ public partial class LibraryViewModel
             question => AppShell.Confirm("Clear these files?", question, yes: "Clear files", no: "Cancel", warning: true),
             () => _allGames.ToList(),
             game => UninstallGameCommand.Execute(game),
-            _runningGameId) { Tweaks = this, AdvisorFacts = AdvisorFactsFactory(PowerPlansService, () => MemoryOptimizerService.GetStatus()), StartupSource = StartupSourceFactory(), WindowsOldSizer = WindowsOldSizerFactory };
+            _runningGameId) { Tweaks = this, StartupSource = StartupSourceFactory(), WindowsOldSizer = WindowsOldSizerFactory };
 
     /// <summary>The Optimize tabs, shown inside Settings > Performance. Made when Optimize is first asked for (or shown in Settings), and again whenever the Optimize
     /// shortcut is used, so a visit starts from what the PC is like now.</summary>
     [ObservableProperty]
     private OptimizeViewModel? _optimizePage;
 
-    /// <summary>Makes the page's view model and reads what it shows (health check, startup apps, Windows.old; what Windows has for each tweak). Reading only.</summary>
+    /// <summary>Makes the page's view model and reads what it shows (startup apps, Windows.old; what Windows has for each tweak). Reading only.</summary>
     internal OptimizeViewModel PrepareOptimizePage()
     {
         var page = CreateOptimizeViewModel();
         OptimizePage = page;
-        page.CheckGamingHealth(); // (also reads what Windows has for each tweak)
+        page.RefreshWhatWindowsHas();
         page.RefreshStartup();
         _ = page.RefreshWindowsOldAsync(); // measured in the background: the page does not wait for it
         return page;

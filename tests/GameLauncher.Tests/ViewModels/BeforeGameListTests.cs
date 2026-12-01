@@ -71,7 +71,7 @@ public sealed class BeforeGameListTests(WpfStaFixture sta)
     {
         var (vm, _, _, _) = Make();
 
-        Assert.Equal([GameTweakCatalog.MemoryTrimId, GameTweakCatalog.PowerPlanId], vm.MemoryAndPowerRows.Select(r => r.Tweak.Id));
+        Assert.Equal([GameTweakCatalog.MemoryTrimId, GameTweakCatalog.PowerPlanId, GameTweakCatalog.KeepAwakeId], vm.MemoryAndPowerRows.Select(r => r.Tweak.Id));
         Assert.False(Row(vm, "memory-trim").IsOn);
         Assert.False(Row(vm, "power-plan").IsOn);
 
@@ -220,7 +220,7 @@ public sealed class BeforeGameListTests(WpfStaFixture sta)
         Assert.NotNull(page);
         Assert.Equal(OptimizeTab.Boost, page!.Tab);
         Assert.True(page.IsBoostTab);
-        Assert.False(page.IsHealthTab || page.IsStartupTab || page.IsCleanUpTab);
+        Assert.False(page.IsStartupTab || page.IsCleanUpTab);
 
         page.IsCleanUpTab = true;
         Assert.Equal(OptimizeTab.CleanUp, page.Tab);

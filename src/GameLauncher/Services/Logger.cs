@@ -63,7 +63,7 @@ public static class Logger
                  + $"SteamGridDB key={(!string.IsNullOrWhiteSpace(settings.SteamGridDbApiKey) ? "set (user)" : DefaultApiKey.SteamGridDb is not null ? "set (built-in)" : "none")}; "
                  + $"IGDB: built-in relay={(DefaultIgdbRelay.Current is not null ? "present" : "absent")}, "
                  + $"user Client ID={(!string.IsNullOrWhiteSpace(settings.IgdbClientId) ? "set" : "unset")}; "
-                 + $"vibrant={settings.VibrantBackground}; tray while gaming={settings.MinimizeToTrayWhileGaming}");
+                 + $"vibrant={settings.VibrantBackground}; minimize on game start={settings.MinimizeOnGameStart}; tray while gaming={settings.MinimizeToTrayWhileGaming}");
 
             foreach (var folder in settings.WatchedFolders)
                 Info($"  watched folder: {folder.Path} (exists={Directory.Exists(folder.Path)})");

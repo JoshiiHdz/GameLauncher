@@ -35,6 +35,10 @@ public sealed class GameOverride
     /// program does not have). When set, the next launch from here asks Windows for administrator permission once, so a helper with the rights can raise them.</summary>
     public bool PriorityNeedsHelper { get; set; }
 
+    /// <summary>The file names of this game's programs that refused High priority from the launcher (anti-cheat protects them), as seen running on this PC. The launcher
+    /// asks Windows once to start exactly these at High priority itself (see PriorityRegistry), so no permission prompt is needed at any launch.</summary>
+    public List<string> PriorityImageNames { get; set; } = new();
+
     /// <summary>Total tracked running time, accumulated for launched sessions and observed external
     /// sessions while this app is running. Deliberately NOT a
     /// "lifetime played" figure: this app cannot know what someone played before the game was added

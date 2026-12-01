@@ -130,7 +130,7 @@ public sealed class RealMachineTweakCheck(ITestOutputHelper output)
 
         var states = new SystemServiceStates();
         var registry = new CurrentUserRegistry();
-        foreach (var id in new[] { "svc-search", "svc-updates", "svc-telemetry", "svc-spooler" })
+        foreach (var id in new[] { "svc-search", "svc-updates" })
         {
             foreach (var service in GameTweakCatalog.ServicesFor(id))
             {
@@ -210,17 +210,10 @@ public sealed class RealMachineTweakCheck(ITestOutputHelper output)
     }
 
     [Fact]
-    public void TheHealthCheck_RunsAgainstThisPc_AndTheCleanUpScansTheRealFolders()
+    public void TheCleanUpScansTheRealFolders()
     {
         if (!Enabled)
             return;
-
-        var facts = new SystemAdvisorFacts(new PowerPlans(), () => new MemoryOptimizer().GetStatus());
-        var findings = GamingAdvisor.Check(facts);
-        foreach (var f in findings)
-            output.WriteLine($"health: [{f.Level}] {f.Title}");
-
-        Assert.NotEmpty(findings);
 
         var total = 0L;
         foreach (var category in StorageCleaner.DefaultCategories())

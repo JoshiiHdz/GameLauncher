@@ -137,6 +137,9 @@ public partial class LibraryViewModel : ObservableObject
     private bool _vibrantBackground = true;
 
     [ObservableProperty]
+    private bool _minimizeOnGameStart = true;
+
+    [ObservableProperty]
     private bool _minimizeToTrayWhileGaming = true;
 
     [ObservableProperty]
@@ -267,10 +270,12 @@ public partial class LibraryViewModel : ObservableObject
         _igdbClientId = _settings.IgdbClientId ?? string.Empty;
         _igdbSecretSaved = _credentialStore.HasSecret();
         _vibrantBackground = _settings.VibrantBackground;
+        _minimizeOnGameStart = _settings.MinimizeOnGameStart;
         _minimizeToTrayWhileGaming = _settings.MinimizeToTrayWhileGaming;
         _minimizeToTrayOnMinimize = _settings.MinimizeToTrayOnMinimize;
         InitializeControllerMap();
         _optimizeBeforeLaunch = _settings.OptimizeBeforeLaunch;
+        _keepAwakeWhilePlaying = _settings.KeepAwakeWhilePlaying;
         _focusPlayEnabled = _settings.FocusPlay;
         _focusPlayOnlyWhenPluggedIn = _settings.FocusPlayOnlyWhenPluggedIn;
         EndFocusPlay(); // a switch an earlier crash or power cut never undid: put the power plan back now
@@ -334,6 +339,12 @@ public partial class LibraryViewModel : ObservableObject
     /// <summary>Read-only test seam mirroring RunningGameId - lets tests assert directly on an
     /// override's state (e.g. after MigrateMergedOverrides) without a public Overrides accessor.</summary>
     internal GameOverride? GetOverride(string gameId) => _settings.Overrides.GetValueOrDefault(gameId);
+
+    partial void OnMinimizeOnGameStartChanged(bool value)
+    {
+        _settings.MinimizeOnGameStart = value;
+        _settingsService.Save(_settings);
+    }
 
     partial void OnMinimizeToTrayWhileGamingChanged(bool value)
     {

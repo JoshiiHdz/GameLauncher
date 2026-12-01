@@ -223,7 +223,7 @@ public sealed class SmallScreenFitTests(WpfStaFixture sta)
                     Save(window, $"{theme}-{width}x{height}-optimize-Boost-{offset}");
                 }
 
-                foreach (var tab in new[] { OptimizeTab.Health, OptimizeTab.Startup, OptimizeTab.CleanUp })
+                foreach (var tab in new[] { OptimizeTab.Startup, OptimizeTab.CleanUp })
                 {
                     optimizePage.Tab = tab;
                     await Pause(400);

@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Shell;
 using GameLauncher.Models;
 using GameLauncher.Services;
+using GameLauncher.Services.SessionTracking;
 using GameLauncher.ViewModels;
 using Wpf.Ui.Controls;
 
@@ -62,7 +63,7 @@ public partial class MainWindow : FluentWindow
         {
             StateChanged += (_, _) =>
             {
-                if (WindowState == WindowState.Normal && !viewModel.IsControllerMode) // controller mode covers the taskbar on purpose
+                if (WindowState == WindowState.Normal)
                     Dispatcher.BeginInvoke(() => WindowWorkArea.Clamp(this), System.Windows.Threading.DispatcherPriority.Loaded);
             };
             Loaded += (_, _) => WindowWorkArea.Clamp(this);
@@ -81,6 +82,22 @@ public partial class MainWindow : FluentWindow
             TrayIcon.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? string.Empty);
 
             vm.GameLaunched += OnGameLaunched;
+            vm.RunningProcessIds = game => RunningProcessFinder(game)(); // what Force close ends
+            vm.CancelLaunch = CancelLaunchOf;
+            vm.ConfirmLaunchBlocked = (blocked, running) => AppShell.Confirm(
+                $"Can't start {blocked.Name}",
+                $"{running.Name} is still {(running.IsStarting ? "starting" : "running")}, and only one game can run at a time.\n\n"
+                + $"Close {running.Name} now? Anything unsaved in it will be lost.",
+                yes: $"Close {running.Name}", no: "Not now", warning: true);
+
+            // "Running · 12 min" on the Now playing bar moves once a second, and only while something is running.
+            var playingClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            playingClock.Tick += (_, _) =>
+            {
+                if (vm.HasPlayingGames)
+                    vm.RefreshPlayingStatus();
+            };
+            playingClock.Start();
             vm.ExternalGameDetected += OnExternalGameDetected;
             _ = vm.MonitorExternalGamesAsync(_externalMonitorCts.Token);
             vm.VibrantBackgroundChanged += ApplyBackdrop;
@@ -149,6 +166,22 @@ public partial class MainWindow : FluentWindow
     }
 
     private GlobalHotkeyService? _hotkey;
+
+    /// <summary>Gives up on a launch that never produced a game (Force close on a game that is only "Starting"): the watch stops, the game stops being Running,
+    /// and whatever the launch switched on (the power plan, the tweaks) is put back. Without this a launch that goes nowhere would keep every other game from starting.</summary>
+    private void CancelLaunchOf(GameEntry game)
+    {
+        if (DataContext is not LibraryViewModel vm || _watchedGame is null || _watchedGame.Id != game.Id)
+            return;
+
+        Logger.Info($"Launch of '{game.Name}' given up on.");
+        var sessionId = _watchedSessionId;
+        _sessionCts?.Cancel();
+        vm.EndFocusPlay();
+        vm.EndGameTweaks();
+        vm.MarkGameNotRunning(game, sessionId);
+        _watchedGame = null;
+    }
 
     /// <summary>Maximized or Normal: how the window was last on screen, so putting it away (to the tray, or minimized while a game runs) and bringing it back
     /// does not change its size.</summary>
@@ -226,25 +259,165 @@ public partial class MainWindow : FluentWindow
         // whatever the field currently holds.
         var sessionId = _watchedSessionId;
 
-        if (vm.MinimizeToTrayWhileGaming)
+        // The window is only ever given back if this launch put it away, so with "Minimize when a game starts" off nothing here touches it.
+        var putAway = vm.MinimizeOnGameStart;
+        var awayNow = false;
+
+        void PutWindowAway()
         {
-            Logger.Info($"Hiding to tray while '{game.Name}' runs.");
-            HideToTray();
-        }
-        else
-        {
-            WindowState = WindowState.Minimized;
+            awayNow = true;
+            if (vm.MinimizeToTrayWhileGaming)
+            {
+                Logger.Info($"Hiding to tray while '{game.Name}' runs.");
+                HideToTray();
+            }
+            else
+            {
+                Logger.Info($"Minimizing while '{game.Name}' runs.");
+                WindowState = WindowState.Minimized;
+            }
         }
 
+        // The window goes away when the GAME is on screen - not when something was merely started. What starts first is often only a bootstrapper: Apex's exe
+        // lived 0.1 s and handed over to the EA app's update; a launch link (steam://, uplay://, the Xbox app) hands back its own handler; any of them may never
+        // produce a game at all (not signed in, an update, a prompt). Hiding at that moment left the person with no window - or a window that hid and came straight
+        // back. So the launcher stays where it is until a window of the game is really showing, and a launch that goes nowhere never hides it.
+        var seenRunning = false;
+        var endedForLookAgain = false;
+
+        if (!putAway)
+            Logger.Info($"Staying in place while '{game.Name}' runs (minimize on game start is off).");
+        else
+            Logger.Info($"'{game.Name}': the window goes away once the game's own window is on screen.");
+
+        // And it is given back as soon as the GAME's window is closed, not when its last process ends: a game's processes (anti-cheat, a launcher stub) can
+        // outlive its window by many seconds. See GameWindowPresence for what counts as closed and how a game that only changes screens is told apart.
+        using var windowWatchCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (putAway)
+            _ = WatchGameWindowAsync(windowWatchCts.Token);
+
+        async Task WatchGameWindowAsync(CancellationToken windowToken)
+        {
+            var options = GameSessionWatcherOptions.Default;
+            var presence = new GameWindowPresence(minimumUp: options.ChainConfirmationThreshold, debounce: options.LongSessionHandoffCheck);
+            var runningIds = RunningProcessFinder(game);
+            DateTime? processesSince = null;  // since when something of the game has been running without a break
+            var givenBackForClose = false;    // the window was closed: the processes shutting down must not put the launcher away again
+
+            try
+            {
+                while (!windowToken.IsCancellationRequested)
+                {
+                    await Task.Delay(options.HandoffPollInterval, windowToken);
+                    var ids = await Task.Run(() => runningIds(), windowToken);
+                    var anyWindow = WindowProbe.AnyVisibleWindow([.. ids]);
+                    processesSince = ids.Count > 0 ? processesSince ?? DateTime.UtcNow : null;
+
+                    // Put the launcher away: the game's window is up - or, for a game whose window this cannot see, once it has plainly been running as long as a real
+                    // session takes to be confirmed (the watcher's own bar), so the setting is never left doing nothing.
+                    TimeSpan? runningFor = processesSince is { } since ? DateTime.UtcNow - since : null;
+                    if (WindowAwayRule.ShouldPutAway(awayNow, givenBackForClose, anyWindow, runningFor, options.ChainConfirmationThreshold))
+                    {
+                        Logger.Info($"'{game.Name}': {(anyWindow ? "its window is on screen" : "it has been running a while")} - putting the launcher away.");
+                        PutWindowAway();
+                    }
+
+                    switch (presence.Observe(anyWindow, DateTimeOffset.UtcNow))
+                    {
+                        case WindowPresenceChange.Closed when awayNow:
+                            Logger.Info($"'{game.Name}': its window is closed (the game's processes may still be shutting down) - bringing the launcher back.");
+                            awayNow = false;
+                            givenBackForClose = true;
+                            RestoreFromTray();
+                            break;
+                        case WindowPresenceChange.Reopened:
+                            givenBackForClose = false;
+                            if (!awayNow)
+                            {
+                                Logger.Info($"'{game.Name}': a window is back - putting the launcher away again.");
+                                PutWindowAway();
+                            }
+
+                            break;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The launch is over or was superseded.
+            }
+        }
+
+        var firstPass = true;
         bool exited;
         try
         {
-            exited = await _sessionOrchestrator.WaitForExitAsync(sessionId, game, started, token, ids => vm.OnGameProcessesFound(game, ids));
+            exited = await LaunchWatch.RunAsync(
+                (outcome, onProcesses) =>
+                {
+                    // The started process only means something to the first pass; later passes look the game up by what is running.
+                    var process = firstPass ? started : null;
+                    firstPass = false;
+                    return _sessionOrchestrator.WaitForExitAsync(sessionId, game, process, token, onProcesses, outcome, LauncherUpdateSignal.For(game));
+                },
+                onUnconfirmedExit: () =>
+                {
+                    // What was followed ended without ever being the real game (a stub, a helper, an anti-cheat starter): the game may only be slow.
+                    // The window comes back now, in case nothing more ever starts, and the watch goes on.
+                    Logger.Info($"'{game.Name}': what was followed ended before the game was up - looking for it to start.");
+                    if (putAway && awayNow)
+                    {
+                        awayNow = false;
+                        RestoreFromTray();
+                    }
+
+                    // The Running badge and the game's tweaks end now, as they always did - a game closed within its first minute must not look
+                    // like it is still running while the look-again goes on. If the game does start after all, it is marked running again below.
+                    vm.EndFocusPlay();
+                    vm.EndGameTweaks();
+                    vm.MarkGameNotRunning(game, sessionId);
+                    endedForLookAgain = true;
+                },
+                onGameFoundAgain: () => Dispatcher.BeginInvoke(() =>
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+
+                    if (endedForLookAgain)
+                    {
+                        endedForLookAgain = false;
+                        sessionId = vm.MarkGameRunning(game);
+                        _watchedSessionId = sessionId;
+                        vm.MarkGameStarted(game, sessionId); // it was just seen running
+                    }
+
+                    // (The window goes away again by itself, once the game's window is on screen: see WatchGameWindowAsync.)
+                }),
+                onProcesses: ids =>
+                {
+                    vm.OnGameProcessesFound(game, ids);
+                    if (seenRunning || ids.Count == 0)
+                        return;
+
+                    seenRunning = true;
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (token.IsCancellationRequested)
+                            return;
+
+                        vm.MarkGameStarted(game, sessionId); // from here it is Running, and its play time counts
+                    });
+                },
+                token);
         }
         catch (OperationCanceledException)
         {
             // Superseded by a newer launch - that launch already cleared this game's badge above.
             return;
+        }
+        finally
+        {
+            windowWatchCts.Cancel();
         }
 
         if (token.IsCancellationRequested)
@@ -268,7 +441,8 @@ public partial class MainWindow : FluentWindow
         // MinimizeToTrayWhileGaming was on, so with that setting off the window stayed minimized on
         // the taskbar forever after the game closed - IsRunning cleared correctly, but nothing ever
         // brought the window back, which read as "it doesn't reopen when the game closes."
-        RestoreFromTray();
+        if (putAway && awayNow)
+            RestoreFromTray();
     }
 
     /// <summary>A game was started outside the launcher (from Steam, the Epic launcher, the Xbox app, a shortcut) and has just been seen running: it gets what a game

@@ -15,6 +15,11 @@ public static class UbisoftScanner
 {
     private const string InstallsKeyPath = @"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs";
 
+    /// <summary>The game's folder name. Ubisoft Connect writes InstallDir with forward slashes and a trailing one
+    /// ("C:/.../games/Some Game/"), so both separators are trimmed - otherwise the name came out empty.</summary>
+    internal static string NameFromInstallDir(string installDir) =>
+        Path.GetFileName(installDir.TrimEnd('\\', '/'));
+
     public static List<GameEntry> Scan()
     {
         var games = new List<GameEntry>();
@@ -40,6 +45,10 @@ public static class UbisoftScanner
                         continue;
                     }
 
+                    // Ubisoft writes "G:/dir/Game/": make it a normal Windows path so every later comparison against
+                    // other scanners' paths (de-duplication, the disk search's known folders) sees the same string.
+                    installDir = Path.GetFullPath(installDir).TrimEnd('\\', '/');
+
                     var exe = GameExeFinder.FindLargestExe(installDir);
                     if (exe is null)
                     {
@@ -50,7 +59,7 @@ public static class UbisoftScanner
                     games.Add(new GameEntry
                     {
                         Id = $"ubisoft-{gameId}",
-                        Name = Path.GetFileName(installDir.TrimEnd(Path.DirectorySeparatorChar)),
+                        Name = NameFromInstallDir(installDir),
                         ExecutablePath = exe,
                         InstallDir = installDir,
                         Source = GameSource.Ubisoft,

@@ -56,10 +56,9 @@ public static class EaScanner
         SweepForInstallerMarker(games, drives);
         ScanInstalledPrograms(games);
 
+        // The "found N game(s)" line is written once, by the scanner service; only the diagnostic for an empty result lives here.
         if (games.Count == 0)
             Logger.Info("EA: nothing found in the registry, Origin's manifests, the usual folders, a sweep of the drives or the installed programs.");
-        else
-            Logger.Info($"EA: found {games.Count} game(s).");
 
         return games;
     }

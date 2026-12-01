@@ -12,9 +12,6 @@ public enum OptimizeTab
     /// <summary>What happens before a game starts (memory, power plan, Windows settings, services) and memory right now.</summary>
     Boost,
 
-    /// <summary>The read-only gaming health check.</summary>
-    Health,
-
     /// <summary>Programs that start with Windows.</summary>
     Startup,
 
@@ -63,7 +60,7 @@ public sealed partial class OptimizeViewModel : ObservableObject
 
     public bool HasTweaks => Tweaks is not null;
 
-    // ---- The page is four tabs instead of one long scroll: what to do before a game, the health check, startup apps, clean-up ----------
+    // ---- The page is three tabs instead of one long scroll: what to do before a game, startup apps, clean-up ----------------------
 
     private bool _scanRequested;
 
@@ -77,30 +74,27 @@ public sealed partial class OptimizeViewModel : ObservableObject
         ScanCommand.Execute(null);
     }
 
-    /// <summary>The page is shown again: read what can have changed since (the health check, the startup list, what Windows has for each tweak, memory). The storage scan
-    /// is the person's to repeat.</summary>
+    /// <summary>The page is shown again: read what can have changed since (what Windows has for each tweak, the startup list, memory). The storage scan is the person's
+    /// to repeat.</summary>
     internal void Revisit()
     {
-        CheckGamingHealth();
+        RefreshWhatWindowsHas();
         RefreshStartup();
         RefreshMemory();
     }
 
+    /// <summary>Reads what Windows has for each game tweak right now ("Already on in Windows"). Reading only.</summary>
+    internal void RefreshWhatWindowsHas() => _ = Tweaks?.RefreshTweakStatesAsync();
+
     /// <summary>The tab showing. Game boost is first because it is the thing the page is for.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBoostTab), nameof(IsHealthTab), nameof(IsStartupTab), nameof(IsCleanUpTab))]
+    [NotifyPropertyChangedFor(nameof(IsBoostTab), nameof(IsStartupTab), nameof(IsCleanUpTab))]
     private OptimizeTab _tab = OptimizeTab.Boost;
 
     public bool IsBoostTab
     {
         get => Tab == OptimizeTab.Boost;
         set { if (value) Tab = OptimizeTab.Boost; }
-    }
-
-    public bool IsHealthTab
-    {
-        get => Tab == OptimizeTab.Health;
-        set { if (value) Tab = OptimizeTab.Health; }
     }
 
     public bool IsStartupTab
@@ -115,9 +109,7 @@ public sealed partial class OptimizeViewModel : ObservableObject
         set { if (value) Tab = OptimizeTab.CleanUp; }
     }
 
-    /// <summary>The tab names carry a number where there is one to give: what the health check says can be improved, how many programs start with Windows.</summary>
-    public string HealthTabText => AdvisorRows.Count(r => r.IsAdvice) is > 0 and var n ? $"Health check ({n})" : "Health check";
-
+    /// <summary>The tab name carries a number where there is one to give: how many programs start with Windows.</summary>
     public string StartupTabText => StartupRows.Count > 0 ? $"Startup apps ({StartupRows.Count(r => r.IsOn)})" : "Startup apps";
 
     // ---- The previous Windows installation (Windows.old): its size, and the way to remove it with Windows' own tool ----------------
@@ -198,29 +190,6 @@ public sealed partial class OptimizeViewModel : ObservableObject
             : $"{on} of {StartupRows.Count} start when you sign in. Switching one off only stops it starting with Windows - it is not uninstalled, and you can switch it back on.";
     }
 
-    // ---- The gaming health check: what is worth changing on this PC, read-only ----------------------------------------------
-
-    /// <summary>What the check reads; null leaves the card out.</summary>
-    public IAdvisorFacts? AdvisorFacts { get; init; }
-
-    public bool HasAdvisor => AdvisorFacts is not null;
-
-    public ObservableCollection<AdvisorRow> AdvisorRows { get; } = new();
-
-    /// <summary>Reads the PC again and lists what it found: what can be improved first, then what is already right, then what is only worth knowing.</summary>
-    [RelayCommand]
-    internal void CheckGamingHealth()
-    {
-        _ = Tweaks?.RefreshTweakStatesAsync(); // what Windows has for each tweak is read again with the check
-        AdvisorRows.Clear();
-        if (AdvisorFacts is not null)
-        {
-            foreach (var finding in GamingAdvisor.Check(AdvisorFacts).OrderBy(f => f.Level switch { AdviceLevel.Advice => 0, AdviceLevel.Good => 1, _ => 2 }))
-                AdvisorRows.Add(new AdvisorRow(finding, Tweaks, CheckGamingHealth));
-        }
-
-        OnPropertyChanged(nameof(HealthTabText));
-    }
 
     /// <summary>True when the launcher already runs with administrator rights (then a refused file is simply in use, and asking again would change nothing).</summary>
     internal Func<bool> IsAdministrator { get; set; } = ElevatedCleaner.IsAdministrator;

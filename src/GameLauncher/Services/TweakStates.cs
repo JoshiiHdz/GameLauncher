@@ -136,6 +136,29 @@ public static class TweakStateReader
 
             case "gpu-high":
                 return new(null, "Set for each game when it starts");
+
+            case "sticky-keys":
+            {
+                // On while any of the three shortcuts is on (the hotkey bit of its flags). A value that is missing is Windows' own default, which has them on.
+                var anyOn = GameTweakCatalog.AccessibilityShortcuts.Any(s =>
+                {
+                    var raw = registry.Read(s.Key, "Flags");
+                    var flags = raw is not null && raw.StartsWith("string:", StringComparison.Ordinal) && int.TryParse(raw[7..], out var n) ? n : int.Parse(s.Default);
+                    return (flags & GameTweakCatalog.HotkeyFlag) != 0;
+                });
+                return anyOn
+                    ? new(false, "The shortcuts are on in Windows - turned off while a game runs")
+                    : new(true, "Already off in Windows");
+            }
+
+            case "mouse-accel":
+            {
+                var speed = registry.Read(@"Control Panel\Mouse", "MouseSpeed");
+                var off = speed is "string:0";
+                return off
+                    ? new(true, "Already off in Windows")
+                    : new(false, "Pointer precision is on in Windows - turned off while a game runs");
+            }
         }
 
         if (GameTweakCatalog.ById(id) is { Kind: TweakKind.Service })

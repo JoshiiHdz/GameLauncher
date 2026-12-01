@@ -429,9 +429,9 @@
                                             BorderBrush="#24FFFFFF" BorderThickness="1" Visibility="{Binding Favorite, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                                         <ui:SymbolIcon Symbol="Star24" Filled="True" FontSize="14" Foreground="{DynamicResource Star}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
-                                    <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Height="22" Padding="8,0,10,0" beh:ThemeRadius.Key="Pill" Background="{DynamicResource ArtPlate}"
+                                    <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Height="22" Padding="8,0,10,0" CornerRadius="6" Background="{DynamicResource ArtPlate}"
                                             BorderBrush="#24FFFFFF" BorderThickness="1" IsHitTestVisible="False"
-                                            Visibility="{Binding IsRunning, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                                            Visibility="{Binding IsPlayingNow, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
                                             <TextBlock Text="Running" Margin="6,0,0,0" FontSize="11" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
@@ -647,9 +647,9 @@
                                 <TextBlock Text="{Binding Source, Converter={x:Static conv:LauncherInitialsConverter.Instance}}" FontSize="14" FontWeight="Bold" Foreground="White"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Height="22" Padding="8,0,10,0" beh:ThemeRadius.Key="Pill" Background="{DynamicResource ArtPlate}"
+                            <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Height="22" Padding="8,0,10,0" CornerRadius="6" Background="{DynamicResource ArtPlate}"
                                     BorderBrush="#24FFFFFF" BorderThickness="1" IsHitTestVisible="False"
-                                    Visibility="{Binding IsRunning, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                                    Visibility="{Binding IsPlayingNow, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" VerticalAlignment="Center" />
                                     <TextBlock Text="Running" Margin="6,0,0,0" FontSize="11" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />

@@ -35,10 +35,10 @@ public sealed class GameTweakProfileTests(WpfStaFixture sta)
     {
         var (vm, registry, game) = Make();
         vm.GameTweakRows.First(r => r.Tweak.Id == "capture-off").IsOn = true;
-        Assert.Equal(["capture-off"], vm.TweaksForGame(game.Id));
+        Assert.Equal(["capture-off", "keep-awake"], vm.TweaksForGame(game.Id));            // (keep awake is on by default)
 
         vm.EnsureOverrideForTest(game.Id).GameTweaks = ["game-mode"];                      // saved by an earlier build: left alone, not used
-        Assert.Equal(["capture-off"], vm.TweaksForGame(game.Id));
+        Assert.Equal(["capture-off", "keep-awake"], vm.TweaksForGame(game.Id));
 
         vm.BeginGameTweaks(game);
         Assert.True(Has(registry, @"System\GameConfigStore", "GameDVR_Enabled"));

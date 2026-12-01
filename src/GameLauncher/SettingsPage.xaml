@@ -285,8 +285,8 @@
                     <Border Style="{StaticResource GroupCardStyle}">
                         <StackPanel>
                             <TextBlock Text="While you play" Style="{StaticResource GroupTitleStyle}" />
-                            <ui:ToggleSwitch Content="Hide to tray while gaming" IsChecked="{Binding MinimizeToTrayWhileGaming}" />
-                            <TextBlock Text="While a game is running, hide to the system tray and come back automatically when it closes. When off, the launcher just minimizes to the taskbar."
+                            <ui:ToggleSwitch Content="Minimize when a game starts" IsChecked="{Binding MinimizeOnGameStart}" />
+                            <TextBlock Text="Hides the launcher to the system tray once a game is running, and brings it back as soon as the game's window closes. Double-click the tray icon to bring it back sooner. When off, the launcher stays where it is."
                                        Style="{StaticResource NoteStyle}" />
                         </StackPanel>
                     </Border>
@@ -504,7 +504,7 @@
             </ScrollViewer>
 
             <!-- ================= Performance ================= -->
-            <!-- The Optimize tabs live here: Game boost, Health check, Startup apps, Clean up. No page to open first, and the memory and power options are on the first tab
+            <!-- The Optimize tabs live here: Game boost, Startup apps, Clean up. No page to open first, and the memory and power options are on the first tab
                  with everything else that can happen before a game starts. -->
             <Grid x:Name="PerformanceSection" Visibility="Collapsed">
                 <Grid.RowDefinitions>

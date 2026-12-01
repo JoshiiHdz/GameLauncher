@@ -40,8 +40,9 @@ public partial class LibraryViewModel
     /// <summary>The Settings switch can be turned on only with a controller connected (it can always be turned off).</summary>
     public bool ControllerModeSwitchEnabled => ControllerConnected || IsControllerMode;
 
-    /// <summary>The thin caption (title and window buttons) the console themes draw at the top. Controller mode has no caption: it is full screen.</summary>
-    public bool ShowConsoleCaption => IsConsoleTheme && !IsControllerMode;
+    /// <summary>The thin caption (title and window buttons) the console themes draw at the top. Controller mode keeps it: it is not full screen, so the person can always
+    /// minimize, maximize or close the launcher with the mouse.</summary>
+    public bool ShowConsoleCaption => IsConsoleTheme;
 
     /// <summary>A game is running somewhere (one launched from here, or one the launcher noticed). It does NOT stop the pad: what stops the launcher reading
     /// the pad is not being the window in front, which is true while a game has the screen. A game left running behind the launcher must not lock the pad

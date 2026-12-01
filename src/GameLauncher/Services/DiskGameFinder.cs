@@ -383,5 +383,6 @@ public static class DiskGameFinder
         return (Resolve(folders, filter, knownDirs), new DiskSweep(folders, now, signature));
     }
 
-    internal static string Normalize(string path) => path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    internal static string Normalize(string path) =>
+        path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar);
 }

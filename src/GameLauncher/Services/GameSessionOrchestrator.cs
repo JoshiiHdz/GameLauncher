@@ -54,9 +54,10 @@ public sealed class GameSessionOrchestrator
     /// <summary>Same contract as GameSessionWatcher.WaitForExitAsync(GameEntry, Process?, ...) - `sessionId`
     /// is the same id MainWindow already tracks for the "Running" badge/restore logic, used here purely to
     /// correlate this session's diagnostic log lines, never to affect behavior.</summary>
-    public Task<bool> WaitForExitAsync(int sessionId, GameEntry game, Process? launched, CancellationToken ct, Action<IReadOnlySet<int>>? onProcesses = null) =>
+    public Task<bool> WaitForExitAsync(int sessionId, GameEntry game, Process? launched, CancellationToken ct, Action<IReadOnlySet<int>>? onProcesses = null,
+        SessionOutcome? outcome = null, Func<bool>? launcherBusy = null) =>
         WaitForExitAsyncCore(sessionId, game, ct, onProcesses,
-            onProcessBatchChanged => _sessionWatcher.WaitForExitAsync(game, launched, ct, onProcessBatchChanged));
+            onProcessBatchChanged => _sessionWatcher.WaitForExitAsync(game, launched, ct, onProcessBatchChanged, outcome, launcherBusy));
 
     /// <summary>Same contract as above, but against the IGameProcess seam directly - this is the one
     /// GameLauncher.Tests calls, with a fake `launched` (or none) instead of a real OS process.</summary>

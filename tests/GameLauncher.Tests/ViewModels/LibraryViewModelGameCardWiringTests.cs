@@ -213,7 +213,8 @@ public class LibraryViewModelGameCardWiringTests : IDisposable
                 PumpDispatcher();
 
                 Assert.Equal(
-                    new[] { "[name + close X]", "-", "Play", "-", "Favorite", "Hide", "Collections...", "Game tweaks...", "Turn on high priority", "-", "Change Cover Manually", "Reset cover to automatic", "Identify game...", "-", "Open install location", "Uninstall..." },
+                    // "Force close" is in the menu but only shown while the game is playing (see GameCardTemplate.xaml).
+                    new[] { "[name + close X]", "-", "Play", "Force close", "-", "Favorite", "Hide", "Collections...", "Game tweaks...", "Turn on high priority", "-", "Change Cover Manually", "Reset cover to automatic", "Identify game...", "-", "Open install location", "Uninstall..." },
                     MenuShape(menu));
                 var uninstall = menu.Items.OfType<MenuItem>().Last();
                 Assert.Equal("Destructive", uninstall.Tag);
@@ -700,7 +701,7 @@ public class LibraryViewModelGameCardWiringTests : IDisposable
                 Assert.Same(overflow, menu.PlacementTarget);
 
                 var items = menu.Items.OfType<MenuItem>().ToList();
-                Assert.Equal(12, items.Count); // the 11 actions, plus the name header with its close X
+                Assert.Equal(13, items.Count); // the 11 actions and the 1 that shows only while the game is playing (Force close), plus the name header with its close X
                 var play = items.Single(i => i.Header as string == "Play");
                 var openLocation = items.Single(i => i.Header as string == "Open install location");
                 var favorite = items.Single(i => i.Header as string == "Favorite"); // game starts un-favorited

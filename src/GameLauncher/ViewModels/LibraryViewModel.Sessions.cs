@@ -56,8 +56,44 @@ public partial class LibraryViewModel
         _runningSessionId = sessionId;
         _sessionGameIds[sessionId] = game.Id;
         _sessionStartedUtc[sessionId] = SessionClock();
+        game.IsStarting = true; // until a process of the game is seen: see MarkGameStarted
+        _startingIds.Add(game.Id);
+        _playingSinceById.Remove(game.Id);
+        game.PlayingSinceUtc = null;
         game.IsRunning = true;
+        OnRunningStateChanged();
         return sessionId;
+    }
+
+    // Starting / playing-since per game ID, not per entry: a rescan replaces every GameEntry, and a game that was started from here must still be "Running · 12 min"
+    // (or still "Starting") afterwards. ReapplyRunningBadge puts these back on the new entries.
+    private readonly HashSet<string> _startingIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime> _playingSinceById = new(StringComparer.Ordinal);
+
+    /// <summary>A process of the game has been seen running: it stops being "Starting", and its play time starts counting from now - not from the press of Play,
+    /// so an update before the game starts (or a slow launcher) is never recorded as time played. Does nothing when it already started.</summary>
+    public void MarkGameStarted(GameEntry game, int sessionId)
+    {
+        var trackedId = _sessionGameIds.GetValueOrDefault(sessionId, game.Id);
+        var current = _allGames.FirstOrDefault(g => g.Id == trackedId);
+        if (!game.IsStarting && current?.IsStarting != true)
+            return;
+
+        if (_sessionStartedUtc.ContainsKey(sessionId))
+            _sessionStartedUtc[sessionId] = SessionClock();
+
+        var since = SessionClock();
+        _startingIds.Remove(trackedId);
+        _playingSinceById[trackedId] = since;
+        game.IsStarting = false;
+        game.PlayingSinceUtc = since;
+        if (current is not null)
+        {
+            current.IsStarting = false;
+            current.PlayingSinceUtc = since;
+        }
+
+        OnRunningStateChanged();
     }
 
     /// <summary>Test seam: the clock play-time accumulation is measured against. Real time by default;
@@ -158,10 +194,34 @@ public partial class LibraryViewModel
     {
         var stillObserved = _passiveSessions.Keys.Any(t => _sessionGameIds.GetValueOrDefault(t) == idToClear);
         game.IsRunning = stillObserved;
+        if (!stillObserved)
+        {
+            ResetLaunchState(game);
+            if (idToClear is not null)
+            {
+                _startingIds.Remove(idToClear);
+                _playingSinceById.Remove(idToClear);
+            }
+        }
 
         var current = _allGames.FirstOrDefault(g => g.Id == idToClear);
         if (current is not null && !ReferenceEquals(current, game))
+        {
             current.IsRunning = stillObserved;
+            if (!stillObserved)
+                ResetLaunchState(current);
+        }
+
+        OnRunningStateChanged();
+    }
+
+    /// <summary>The game is not running: nothing about starting or closing it is true any more.</summary>
+    private static void ResetLaunchState(GameEntry game)
+    {
+        game.IsStarting = false;
+        game.IsClosing = false;
+        game.PlayingSinceUtc = null;
+        game.PlayingStatus = string.Empty;
     }
 
     /// <summary>Reapplies the running badge to whichever entry in _allGames matches the tracked
@@ -173,7 +233,18 @@ public partial class LibraryViewModel
     {
         var active = _passiveSessions.Keys.Select(t => _sessionGameIds.GetValueOrDefault(t)).ToHashSet();
         if (_runningGameId is { } id) active.Add(id);
-        foreach (var game in _allGames) game.IsRunning = active.Contains(game.Id);
+        foreach (var game in _allGames)
+        {
+            game.IsRunning = active.Contains(game.Id);
+            if (!game.IsRunning)
+                continue;
+
+            // A rescan hands back brand-new entries: what the old ones knew about this launch is put back from the per-id record.
+            game.IsStarting = _startingIds.Contains(game.Id);
+            game.PlayingSinceUtc = _playingSinceById.TryGetValue(game.Id, out var since) ? since : null;
+        }
+
+        OnRunningStateChanged();
     }
 
     /// <summary>Exposed for tests that need to assert on running-game tracking directly - exercising

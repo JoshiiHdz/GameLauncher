@@ -104,7 +104,28 @@ public sealed partial class GameEntry : ObservableObject
     /// <summary>True from the moment this game is launched until GameSessionWatcher confirms it has
     /// exited (or gives up ever finding it running). Drives the "Running" badge on its card.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPlayingNow))]
     private bool _isRunning;
+
+    /// <summary>True from the press of Play until a process of the game is actually seen running. A game that updates first (or whose launcher is slow to
+    /// sign in) is Starting, not Running: no play time is counted for it yet and its card says so. Only meaningful while <see cref="IsRunning"/> is true.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPlayingNow))]
+    private bool _isStarting;
+
+    /// <summary>When the game was first seen running this time (UTC); null while it is only starting or not running. Drives the "Running · 12 min" line.</summary>
+    public DateTime? PlayingSinceUtc { get; set; }
+
+    /// <summary>What the Now playing bar says about this game: "Starting...", "Running · 12 min" or "Closing...".</summary>
+    [ObservableProperty]
+    private string _playingStatus = string.Empty;
+
+    /// <summary>The game is on screen to play: running, and past starting. What the Close button and the Playing view are about.</summary>
+    public bool IsPlayingNow => IsRunning && !IsStarting;
+
+    /// <summary>Force close was pressed and the game has not gone yet: the bar says "Closing...".</summary>
+    [ObservableProperty]
+    private bool _isClosing;
 
     /// <summary>Null until LibraryViewModel's background size estimation walks this game's folder.
     /// Used for sorting library-wide, displayed only in the drive-filtered view.

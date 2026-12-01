@@ -62,6 +62,18 @@ public partial class LibraryViewModel
         if (game is null)
             return;
 
+        // One game at a time: another is not started while this one is running (or still starting). Every theme starts games through here.
+        if (OtherRunningGame(game) is { } running)
+        {
+            Logger.Info($"Not launching '{game.Name}': '{running.Name}' is running.");
+            StatusText = $"{running.Name} is running. Close it before starting {game.Name}.";
+
+            // Say why, on screen, and offer the way out: ending the running game right there.
+            if (ConfirmLaunchBlocked?.Invoke(game, running) == true)
+                ForceCloseGameCommand.Execute(running);
+            return;
+        }
+
         var switchedPowerPlan = false;
         try
         {
@@ -72,7 +84,10 @@ public partial class LibraryViewModel
             if (before.Contains(GameTweakCatalog.MemoryTrimId))
                 FreeMemoryBeforeLaunch();
             switchedPowerPlan = BeginFocusPlay(before.Contains(GameTweakCatalog.PowerPlanId));
-            BeginGameTweaks(game.Name, game.ExecutablePath, before, priorityHelper: GetRaiseGamePriority(game.Id) && GetPriorityNeedsHelper(game.Id));
+            if (before.Contains(GameTweakCatalog.KeepAwakeId))
+                KeepAwake.Begin(); // until the game has ended (EndGameTweaks) - or the app closes, which lets Windows sleep again by itself
+            EnsurePriorityRegistryBeforeLaunch(game); // once per game, ever - never a prompt at every launch
+            BeginGameTweaks(game.Name, game.ExecutablePath, before);
             var started = GameLauncherService.Launch(game);
             GameLaunched?.Invoke(game, started);
         }

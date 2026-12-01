@@ -213,12 +213,19 @@ public sealed class PlayTimePageTests(WpfStaFixture sta)
 
             Assert.Equal("Play", shell.RibbonPlayLabel);
             game.IsRunning = true;
-            Assert.Equal("Running", shell.RibbonPlayLabel);
+            game.IsStarting = true;
+            Assert.Equal("Cancel launch", shell.RibbonPlayLabel); // pressed Play, no process yet: the way out of a launch that goes nowhere
+            game.IsStarting = false;
+            Assert.Equal("Force close", shell.RibbonPlayLabel);   // the hero button is how a playing game is ended
 
-            shell.Play(game); // already running: told so, not launched a second time
+            shell.Play(game); // a tile pressed by mistake: told it is running, never closed, never launched a second time
             Assert.Contains("already running", shell.FeedbackText);
 
+            game.IsClosing = true;
+            Assert.Equal("Closing...", shell.RibbonPlayLabel);
+
             game.IsRunning = false;
+            game.IsClosing = false;
             Assert.Equal("Play", shell.RibbonPlayLabel);
         }
         finally { ThemeManager.Apply(ThemeId.Axis); }

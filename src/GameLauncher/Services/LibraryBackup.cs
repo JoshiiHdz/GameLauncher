@@ -45,11 +45,13 @@ public sealed class BackupSettings
     public bool DetectManual { get; set; } = true;
     public bool SidebarExpanded { get; set; } = true;
     public bool VibrantBackground { get; set; } = true;
+    public bool MinimizeOnGameStart { get; set; } = true;
     public bool MinimizeToTrayWhileGaming { get; set; } = true;
     public bool MinimizeToTrayOnMinimize { get; set; }
     public bool TrackExternalGames { get; set; } = true;
     public bool CheckForUpdates { get; set; } = true;
     public bool OptimizeBeforeLaunch { get; set; }
+    public bool KeepAwakeWhilePlaying { get; set; } = true;
     public bool FocusPlay { get; set; }
     public bool FocusPlayOnlyWhenPluggedIn { get; set; } = true;
 
@@ -103,10 +105,11 @@ public static class LibraryBackup
                 DetectXbox = settings.DetectXbox, DetectEa = settings.DetectEa, DetectUbisoft = settings.DetectUbisoft,
                 DetectBattleNet = settings.DetectBattleNet, DetectRockstar = settings.DetectRockstar,
                 DetectAmazonGames = settings.DetectAmazonGames, DetectManual = settings.DetectManual, SidebarExpanded = settings.SidebarExpanded,
-                VibrantBackground = settings.VibrantBackground, MinimizeToTrayWhileGaming = settings.MinimizeToTrayWhileGaming,
+                VibrantBackground = settings.VibrantBackground, MinimizeOnGameStart = settings.MinimizeOnGameStart,
+                MinimizeToTrayWhileGaming = settings.MinimizeToTrayWhileGaming,
                 MinimizeToTrayOnMinimize = settings.MinimizeToTrayOnMinimize,
                 TrackExternalGames = settings.TrackExternalGames, CheckForUpdates = settings.CheckForUpdates,
-                OptimizeBeforeLaunch = settings.OptimizeBeforeLaunch, FocusPlay = settings.FocusPlay, FocusPlayOnlyWhenPluggedIn = settings.FocusPlayOnlyWhenPluggedIn,
+                OptimizeBeforeLaunch = settings.OptimizeBeforeLaunch, KeepAwakeWhilePlaying = settings.KeepAwakeWhilePlaying, FocusPlay = settings.FocusPlay, FocusPlayOnlyWhenPluggedIn = settings.FocusPlayOnlyWhenPluggedIn,
                 GameTweaksOnLaunch = settings.GameTweaksOnLaunch.ToList(),
             },
         };

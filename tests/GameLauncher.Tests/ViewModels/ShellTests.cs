@@ -362,7 +362,7 @@ public sealed class ShellTests(WpfStaFixture sta) : IDisposable
 
             string[] expected =
             [
-                "Add folder", "Rescan library", "Start with Windows", "Check for updates on startup", "Hide to tray while gaming",
+                "Add folder", "Rescan library", "Start with Windows", "Check for updates on startup", "Minimize when a game starts",
                 "Track games opened outside the launcher", "Vibrant background", "Open maximized",
                 "Open the command palette from anywhere with Ctrl+Alt+Space",
                 "Export library data...", "Import library data...", "Clear cache and refresh covers", "Reset all settings and cache...", "Check for Updates Now", "Open Logs Folder",
@@ -370,6 +370,7 @@ public sealed class ShellTests(WpfStaFixture sta) : IDisposable
             ];
             Assert.Empty(expected.Except(labels));
             Assert.Contains(vm.GameTweakRows, r => r.Name == "Free up memory before launching a game"); // now a row in the Performance tabs, not a switch of its own
+            Assert.DoesNotContain("Hide to tray while gaming", labels);                               // folded into "Minimize when a game starts": one setting, not two
             Assert.DoesNotContain("Open Optimize", labels);                                           // the button that only led to the tabs is gone: they are there
             Assert.Contains(labels, l => l.Contains("shortcut", StringComparison.OrdinalIgnoreCase)); // the desktop-shortcut button
             Assert.Equal(0, boxes); // no free-text settings left (the Discord application id went with Discord)

@@ -58,6 +58,10 @@ public sealed class AppSettings
     /// (nothing while minimized), so it's switchable for anyone who wants it truly idle.</summary>
     public bool VibrantBackground { get; set; } = true;
 
+    /// <summary>Get the launcher out of the way when a game starts (hidden to the tray or minimized, see <see cref="MinimizeToTrayWhileGaming"/>) and bring it back
+    /// when the game closes. When off, the launcher stays where it is and nothing is put away or restored. On by default - it is what the launcher always did.</summary>
+    public bool MinimizeOnGameStart { get; set; } = true;
+
     /// <summary>Hide to the system tray while a game is running, and come back when it exits.
     /// When off, the launcher just minimizes to the taskbar as before.</summary>
     public bool MinimizeToTrayWhileGaming { get; set; } = true;
@@ -71,6 +75,10 @@ public sealed class AppSettings
 
     /// <summary>Trim other apps' idle memory just before a game is launched from here (see MemoryOptimizer). Off by default.</summary>
     public bool OptimizeBeforeLaunch { get; set; }
+
+    /// <summary>Keep the screen and PC awake while a game runs, so a game played with a controller (which does not count as activity) is not cut off by the screen sleeping.
+    /// On by default: it asks Windows for nothing it will not give back the moment the game ends.</summary>
+    public bool KeepAwakeWhilePlaying { get; set; } = true;
 
     /// <summary>The ids of the game tweaks (see GameTweakCatalog) to apply every time a game is launched from here. Empty by default: nothing is applied unasked.</summary>
     public List<string> GameTweaksOnLaunch { get; set; } = new();

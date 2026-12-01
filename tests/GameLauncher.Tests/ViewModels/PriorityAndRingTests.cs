@@ -290,57 +290,174 @@ public sealed class PriorityAndRingTests(WpfStaFixture sta)
     });
 
     [Fact]
-    public void AGameThatRefusesFromTheLauncher_IsHandedToTheHelper_OrRemembered() => sta.RunAsync(async () =>
+    public void AGameThatRefusesFromTheLauncher_IsRemembered_AndWindowsIsAskedOnceBeforeTheNextLaunch() => sta.RunAsync(async () =>
     {
         var vm = NewLibrary(out var game);
         vm.SetRaiseGamePriority(game.Id, true);
-        var handed = new List<int>();
+        var requests = new List<(IReadOnlyList<string> Names, bool Enable)>();
+        var applied = false;
         var beforeDetailed = GamePriority.RaiseDetailedForTest;
-        var beforeRequests = ServiceGuard.RaiseRequestsForTest;
+        var beforeRequest = PriorityRegistry.RequestForTest;
+        var beforeApplied = PriorityRegistry.IsAppliedForTest;
         GamePriority.RaiseDetailedForTest = id => new RaiseResult(id, "FC27", false, "Access is denied.", Denied: true);
-        ServiceGuard.RaiseRequestsForTest = ids => handed.AddRange(ids);
+        PriorityRegistry.RequestForTest = (names, enable) => { lock (requests) requests.Add((names, enable)); applied = enable; return true; };
+        PriorityRegistry.IsAppliedForTest = _ => applied;
         try
         {
-            // With the administrator helper running: the refused program goes to it.
-            ServiceGuard.HelperActive = true;
+            // The game is running and its program refuses: remembered by file name - and no permission prompt in the middle of the game.
             vm.OnGameProcessesFound(game, new HashSet<int> { 11308 });
-            Assert.Equal([11308], handed);
-            Assert.False(vm.GetPriorityNeedsHelper(game.Id));
-
-            // Without it: remembered, so the next launch from here asks for permission once.
-            ServiceGuard.HelperActive = false;
-            vm.OnGameProcessesFound(game, new HashSet<int> { 11309 });
+            Assert.Equal(["FC27.exe"], vm.PriorityImageNamesOf(game.Id));
             Assert.True(vm.GetPriorityNeedsHelper(game.Id));
             Assert.Contains("blocks High priority", vm.StatusText);
+            Assert.Empty(requests);
+
+            // Before the next launch: Windows is asked, once.
+            vm.EnsurePriorityRegistryBeforeLaunch(game);
+            SpinWait.SpinUntil(() => { lock (requests) return requests.Count > 0; }, TimeSpan.FromSeconds(5));
+            lock (requests)
+            {
+                Assert.Single(requests);
+                Assert.Equal(["FC27.exe"], requests[0].Names);
+                Assert.True(requests[0].Enable);
+            }
+
+            // And never again: the setting is in place, so every later launch is silent.
+            vm.EnsurePriorityRegistryBeforeLaunch(game);
+            vm.EnsurePriorityRegistryBeforeLaunch(game);
+            Thread.Sleep(300);
+            lock (requests)
+                Assert.Single(requests);
         }
         finally
         {
-            ServiceGuard.HelperActive = false;
             GamePriority.RaiseDetailedForTest = beforeDetailed;
-            ServiceGuard.RaiseRequestsForTest = beforeRequests;
+            PriorityRegistry.RequestForTest = beforeRequest;
+            PriorityRegistry.IsAppliedForTest = beforeApplied;
         }
 
         await Task.CompletedTask;
     });
 
     [Fact]
-    public void AGameKnownToRefuse_StartsTheHelperAtLaunch_EvenWithNoServiceTweaks() => sta.RunAsync(async () =>
+    public void TheFirstLaunch_AlreadyAsksOnce_UsingTheGamesOwnProgram_AndNeverAgain() => sta.RunAsync(async () =>
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "GameLauncherTests-PriorityFirst-" + Guid.NewGuid());
+        Directory.CreateDirectory(directory);
+        var exe = Path.Combine(directory, "MyGame.exe");
+        File.WriteAllBytes(exe, [0]);
+        var vm = new LibraryViewModel(new SettingsService(directory), new PendingUpdateNotesService(directory)) { InstallSizeEstimatorForTest = (_, _) => null };
+        var game = new GameEntry { Id = "g9", Name = "My Game", Source = GameSource.Manual, ExecutablePath = exe, InstallDir = directory };
+        vm.SimulateRefreshResult([game]);
+        vm.SetRaiseGamePriority(game.Id, true); // nothing refused yet: no names known, so no prompt now
+        var requests = new List<IReadOnlyList<string>>();
+        var applied = false;
+        var beforeRequest = PriorityRegistry.RequestForTest;
+        var beforeApplied = PriorityRegistry.IsAppliedForTest;
+        PriorityRegistry.RequestForTest = (names, enable) => { requests.Add(names); applied = enable; return true; };
+        PriorityRegistry.IsAppliedForTest = _ => applied;
+        try
+        {
+            Assert.Empty(requests);
+
+            vm.EnsurePriorityRegistryBeforeLaunch(game);   // the FIRST launch
+            Assert.Single(requests);
+            Assert.Equal(["MyGame.exe"], requests[0]);     // the game's own program, from where it was found
+
+            vm.EnsurePriorityRegistryBeforeLaunch(game);   // every later launch
+            vm.EnsurePriorityRegistryBeforeLaunch(game);
+            Assert.Single(requests);
+        }
+        finally
+        {
+            PriorityRegistry.RequestForTest = beforeRequest;
+            PriorityRegistry.IsAppliedForTest = beforeApplied;
+            try { Directory.Delete(directory, true); } catch (IOException) { }
+        }
+
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public void AProcessThatLowersItsOwnPriority_AndRefusesTheLauncher_IsNotRetriedEveryTwoSeconds() => sta.RunAsync(async () =>
+    {
+        var vm = NewLibrary(out var game);
+        vm.SetRaiseGamePriority(game.Id, true);
+        var attempts = 0;
+        var beforeDetailed = GamePriority.RaiseDetailedForTest;
+        var beforeCurrent = GamePriority.CurrentForTest;
+        GamePriority.RaiseDetailedForTest = id => Interlocked.Increment(ref attempts) == 1
+            ? new RaiseResult(id, "FC27", true, null)                                    // started on High
+            : new RaiseResult(id, "FC27", false, "Access is denied.", Denied: true);     // then put back; the protection refuses us
+        GamePriority.CurrentForTest = _ => "AboveNormal";
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            var keeper = vm.KeepGamePriorityAsync(game, () => [100], cts.Token, quick: TimeSpan.FromMilliseconds(5), slow: TimeSpan.FromMilliseconds(5));
+            await Task.Delay(400);
+            cts.Cancel();
+            await keeper;
+
+            Assert.Equal(2, attempts);                       // the first raise, one retry that is refused - and then no more
+            Assert.Contains("lowered it to AboveNormal", vm.StatusText);
+        }
+        finally
+        {
+            GamePriority.RaiseDetailedForTest = beforeDetailed;
+            GamePriority.CurrentForTest = beforeCurrent;
+        }
+    });
+
+    [Fact]
+    public void TurningHighPriorityOff_TakesTheSettingAway_AndOnAgainPutsItBack() => sta.RunAsync(async () =>
+    {
+        var vm = NewLibrary(out var game);
+        vm.EnsureOverrideForTest(game.Id).PriorityImageNames.Add("FC27.exe");
+        var requests = new List<(IReadOnlyList<string> Names, bool Enable)>();
+        var applied = true;
+        var beforeRequest = PriorityRegistry.RequestForTest;
+        var beforeApplied = PriorityRegistry.IsAppliedForTest;
+        PriorityRegistry.RequestForTest = (names, enable) => { lock (requests) requests.Add((names, enable)); applied = enable; return true; };
+        PriorityRegistry.IsAppliedForTest = _ => applied;
+        try
+        {
+            vm.SetRaiseGamePriority(game.Id, false);
+            SpinWait.SpinUntil(() => { lock (requests) return requests.Count > 0; }, TimeSpan.FromSeconds(5));
+            lock (requests)
+            {
+                Assert.Equal(["FC27.exe"], requests[0].Names);
+                Assert.False(requests[0].Enable);
+            }
+
+            vm.SetRaiseGamePriority(game.Id, true);
+            SpinWait.SpinUntil(() => { lock (requests) return requests.Count > 1; }, TimeSpan.FromSeconds(5));
+            lock (requests)
+            {
+                Assert.Equal(["FC27.exe"], requests[1].Names);
+                Assert.True(requests[1].Enable);
+            }
+        }
+        finally
+        {
+            PriorityRegistry.RequestForTest = beforeRequest;
+            PriorityRegistry.IsAppliedForTest = beforeApplied;
+        }
+
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public void AGameKnownToRefuse_NoLongerStartsAnAdministratorHelperAtLaunch() => sta.RunAsync(async () =>
     {
         var vm = NewLibrary(out var game);
         vm.SetRaiseGamePriority(game.Id, true);
         vm.EnsureOverrideForTest(game.Id).PriorityNeedsHelper = true;
-        var asked = new List<IReadOnlyList<string>>();
+        var asked = 0;
         var before = ServiceGuard.StartForTest;
-        ServiceGuard.StartForTest = ids =>
-        {
-            asked.Add(ids);
-            return null;
-        };
+        ServiceGuard.StartForTest = _ => { asked++; return null; };
         try
         {
             vm.BeginGameTweaks(game);
-            Assert.Single(asked);
-            Assert.Empty(asked[0]);                                                   // no services - the helper is for the priority alone
+            Assert.Equal(0, asked); // priority is handled by Windows' own setting now: there is nothing to start, so nothing to ask
         }
         finally
         {
