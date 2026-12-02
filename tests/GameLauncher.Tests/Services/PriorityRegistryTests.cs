@@ -1,7 +1,10 @@
 using GameLauncher.Services;
+using GameLauncher.Tests.TestSupport;
 
 namespace GameLauncher.Tests.Services;
 
+// In the same collection as the tests that swap PriorityRegistry's global test switches, so the two never run at once.
+[Collection(WpfStaCollection.Name)]
 public class PriorityRegistryTests
 {
     /// <summary>A stand-in for the Windows setting that follows the same rules as the real one: someone else's entry is never changed, only ours is removed.</summary>
